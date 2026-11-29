@@ -1,0 +1,41 @@
+# Build artifacts
+build/
+.cxx/
+.gradle/
+*.apk
+*.aab
+*.dex
+*.class
+
+# IDE
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+.kotlin/
+
+# Secrets & signing
+keystore.properties
+*.jks
+*.keystore
+local.properties
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Native build cache
+.externalNativeBuild/
+captures/
+
+# Misc
+.shots/
+.tmp_verify/
+.debug/
+AGENTS.md
+/output/
+.navigation/
