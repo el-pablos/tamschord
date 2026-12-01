@@ -11,7 +11,7 @@ Player musik Android dengan streaming YouTube Music, lyrics real-time, stem sepa
 ![Compose](https://img.shields.io/badge/Jetpack%20Compose-Material3-blue?logo=jetpackcompose)
 ![License](https://img.shields.io/badge/License-GPL--3.0-red)
 
-**Versi 1.9.1** · Min SDK 26 · Target SDK 36 · compileSdk 36
+**Versi 1.9.1** · Min SDK 26 · Target SDK 36 · compileSdk 37
 
 </div>
 
