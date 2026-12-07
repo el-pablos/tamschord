@@ -13,6 +13,8 @@ jobs:
   android:
     name: Android
     runs-on: ubuntu-latest
+    env:
+      ADDON_AUTH_SERVER: ${{ secrets.ADDON_AUTH_SERVER }}
     steps:
       - uses: actions/checkout@v4
 

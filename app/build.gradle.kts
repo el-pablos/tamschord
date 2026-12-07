@@ -55,15 +55,20 @@ val listenTogetherServer: String = (
 
 /*
  * The service that checks this app's hardware key attestation and issues addon
- * tokens. See AddonAuth. Overridable for a staging deployment. A fork that
- * points this at its own server gains nothing: addons only trust tokens signed
- * by the official service's key.
+ * tokens. See AddonAuth. Set ADDON_AUTH_SERVER in local.properties or the
+ * environment (CI: the ADDON_AUTH_SERVER secret); left out, addons that ask
+ * for TamsChord auth don't work in the build. A fork that points this at its
+ * own server gains nothing: addons only trust tokens signed by the official
+ * service's key.
  */
 val addonAuthServer: String = (
     localProps.getProperty("ADDON_AUTH_SERVER")
         ?: System.getenv("ADDON_AUTH_SERVER")
         ?: ""
     ).trim().trimEnd('/')
+if (addonAuthServer.isBlank()) {
+    logger.warn("ADDON_AUTH_SERVER is not set: addons that require TamsChord verification won't work in this build.")
+}
 
 // See the root build.gradle.kts: one version for the phone and its watch app.
 val betaSuffix = rootProject.extra["tamschordBetaSuffix"] as String

@@ -70,11 +70,23 @@ class AddonAuthTest {
         server.shutdown()
         DeviceCodecs.forced = null
         AddonAuth.testHeaders = null
+        AddonAuth.refuseForTest(null)
     }
 
     private fun client() = AddonClient(server.url("/").toString())
 
     private fun searches() = synchronized(seen) { seen.filter { it.requestUrl?.encodedPath == "/search" } }
+
+    @Test
+    fun `missing verification service refuses before building a challenge request`() {
+        for (base in listOf("", " \t")) {
+            val error = org.junit.Assert.assertThrows(AddonAuth.AttestRefused::class.java) {
+                AddonAuth.challengeRequest(base)
+            }
+            assertEquals("This build of TamsChord has no addon verification service configured", error.message)
+        }
+        assertEquals("https://auth.example/v1/challenge", AddonAuth.challengeRequest("https://auth.example").url.toString())
+    }
 
     @Test
     fun `an addon that never asks never sees a credential`() = runBlocking {

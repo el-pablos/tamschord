@@ -38,6 +38,8 @@ jobs:
       run: chmod +x gradlew
 
     - name: Build Signed Prod Release APK
+      env:
+        ADDON_AUTH_SERVER: ${{ secrets.ADDON_AUTH_SERVER }}
       run: ./gradlew assembleProdRelease
 
     - name: Upload APK Artifact

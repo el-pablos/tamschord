@@ -264,7 +264,7 @@ object AddonAuth {
 
     // ── Attestation ───────────────────────────────────────────────────────
 
-    private class AttestRefused(message: String, val backoffMs: Long = REFUSED_BACKOFF_MS) : Exception(message)
+    internal class AttestRefused(message: String, val backoffMs: Long = REFUSED_BACKOFF_MS) : Exception(message)
 
     private class KeyGone : Exception()
 
@@ -284,7 +284,7 @@ object AddonAuth {
     private suspend fun attest(): Session = withContext(Dispatchers.IO) {
         val base = BuildConfig.ADDON_AUTH_URL
         val started = System.currentTimeMillis()
-        val challenge = json.decodeFromString<ChallengeResponse>(call(Request.Builder().url("$base/v1/challenge").build()))
+        val challenge = json.decodeFromString<ChallengeResponse>(call(challengeRequest(base)))
         // NTP-style midpoint: the proof's timestamp is checked against the addon's
         // clock, and phones are often minutes out.
         clockOffsetMs = challenge.serverTime - (started + System.currentTimeMillis()) / 2
@@ -315,6 +315,12 @@ object AddonAuth {
             deleteKey(alias)
             throw e
         }
+    }
+
+    /** The first request to the auth service. A build with no service configured says so here, before anything is sent. */
+    internal fun challengeRequest(base: String): Request {
+        if (base.isBlank()) throw AttestRefused("This build of TamsChord has no addon verification service configured")
+        return Request.Builder().url("$base/v1/challenge").build()
     }
 
     /** One call to the auth service. Its refusals are [AttestRefused]; anything else is transient. */
