@@ -20,19 +20,29 @@ jobs:
         distribution: 'temurin'
         cache: gradle
 
-    - name: Setup Secrets (Keystore & local.properties)
-      run: |
-        echo "LASTFM_API_KEY=${{ secrets.LASTFM_API_KEY }}" > local.properties
-        echo "LASTFM_SECRET=${{ secrets.LASTFM_SECRET }}" >> local.properties
-        echo "LISTEN_TOGETHER_SERVER=${{ secrets.LISTEN_TOGETHER_SERVER }}" >> local.properties
+    - name: Test release signing setup
+      run: python3 .github/tests/test_release_signing.py
 
-        echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > tamschord-release.jks
-        {
-          echo "storeFile=tamschord-release.jks"
-          echo "storePassword=${{ secrets.KEYSTORE_PASSWORD }}"
-          echo "keyAlias=${{ secrets.KEY_ALIAS }}"
-          echo "keyPassword=${{ secrets.KEY_PASSWORD }}"
-        } > keystore.properties
+    - name: Run production unit tests
+      run: ./gradlew testProdReleaseUnitTest :shared:jvmTest :sharedUi:jvmTest --no-parallel --max-workers=2
+
+    - name: Upload unit test results
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: prod-unit-test-results
+        path: '**/build/test-results/**/TEST-*.xml'
+        if-no-files-found: error
+
+    - name: Prepare release keystore
+      env:
+        KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      run: |
+        umask 077
+        java .github/scripts/PrepareReleaseSigning.java
 
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
@@ -40,7 +50,24 @@ jobs:
     - name: Build Signed Prod Release APK
       env:
         ADDON_AUTH_SERVER: ${{ secrets.ADDON_AUTH_SERVER }}
+        LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+        LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
+        LISTEN_TOGETHER_SERVER: ${{ secrets.LISTEN_TOGETHER_SERVER }}
       run: ./gradlew assembleProdRelease
+
+    - name: Verify release signatures before upload
+      shell: bash
+      run: |
+        set -euo pipefail
+        signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+        expected=de316eef5bfc54038f559c990a3712444d792a2d29fd26d69b302e52aa494416
+        for module in app wearos tv; do
+          for apk in "$module"/build/outputs/apk/prod/release/*.apk; do
+            certs=$("$signer" verify --print-certs "$apk")
+            actual=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ { print $NF }' <<< "$certs")
+            [[ "$actual" == "$expected" ]] || { echo "Unexpected signer: $apk"; exit 1; }
+          done
+        done
 
     - name: Upload APK Artifact
       uses: actions/upload-artifact@v4
