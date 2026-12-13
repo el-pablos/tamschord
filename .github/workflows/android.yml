@@ -23,17 +23,21 @@ jobs:
         distribution: 'temurin'
         cache: gradle
 
-    - name: Install Android SDK platforms
-      run: sdkmanager --install 'platforms;android-36' 'platforms;android-37.0' 'build-tools;35.0.0'
+    - name: Install Android SDK and build tools
+      uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+      with:
+        cmdline-tools-version: '11076708'
+        packages: 'platforms;android-36 platforms;android-37.0 build-tools;35.0.0 ndk;27.0.12077973 cmake;3.22.1'
 
     - name: Test release signing setup
       run: python3 .github/tests/test_release_signing.py
 
     - name: Run production unit tests
+      id: unit-tests
       run: ./gradlew testProdReleaseUnitTest :shared:jvmTest :sharedUi:jvmTest --no-parallel --max-workers=2
 
     - name: Upload unit test results
-      if: ${{ !cancelled() }}
+      if: ${{ !cancelled() && (steps.unit-tests.outcome == 'success' || steps.unit-tests.outcome == 'failure') }}
       uses: actions/upload-artifact@v4
       with:
         name: prod-unit-test-results
