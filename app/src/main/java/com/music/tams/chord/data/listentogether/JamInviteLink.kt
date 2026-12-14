@@ -77,6 +77,9 @@ object JamInviteLink {
         return if (base.isBlank()) schemeUrl(code) else JamInvite.url(code, base)
     }
 
+    internal fun needsSwitchConfirmation(target: String, active: String, preferred: String): Boolean =
+        target != active || (preferred.isNotBlank() && preferred != target)
+
     fun schemeUrl(code: String, customServer: String? = null): String {
         val normalizedCode = code.uppercase()
         val base = customServer?.trim()?.trimEnd('/')

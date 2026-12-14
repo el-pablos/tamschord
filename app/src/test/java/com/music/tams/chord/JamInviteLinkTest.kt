@@ -128,6 +128,15 @@ class JamInviteLinkTest {
     }
 
     @Test
+    fun `official link requires consent while the configured server is temporarily offline`() {
+        val preferred = "https://other.example.org/live"
+        assertTrue(JamInviteLink.needsSwitchConfirmation(origin, origin, preferred))
+        assertTrue(JamInviteLink.needsSwitchConfirmation(preferred, origin, preferred))
+        assertFalse(JamInviteLink.needsSwitchConfirmation(origin, origin, ""))
+        assertFalse(JamInviteLink.needsSwitchConfirmation(preferred, preferred, preferred))
+    }
+
+    @Test
     fun `parses web invite with server parameter`() {
         val invite = JamInviteLink.parseInvite("$origin/invite/ABC123?server=https%3A%2F%2Fcustom.example.com", origin)
         assertEquals("ABC123", invite?.code)
