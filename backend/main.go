@@ -1,6 +1,7 @@
 package main
 
 import (
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -47,11 +49,18 @@ var (
 	}
 )
 
-func main() {
-	go startHeartbeatTicker()
-	go startPresenceSweeper()
+//go:embed deploy/assetlinks.json
+var releaseLinks []byte
 
+func routes() http.Handler {
 	mux := http.NewServeMux()
+	// Self-hosting Party must not delegate a domain to the release apps by default.
+	if os.Getenv("JAM_ANDROID_APP_LINKS") == "true" {
+		mux.HandleFunc("GET /.well-known/assetlinks.json", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.Write(releaseLinks)
+		})
+	}
 
 	// REST endpoints
 	mux.HandleFunc("GET /{$}", handleRoot)
@@ -74,13 +83,18 @@ func main() {
 	// WebSocket endpoint
 	mux.HandleFunc("GET /ws/parties/{code}", handleWebSocket)
 
-	handler := corsMiddleware(mux)
+	return corsMiddleware(mux)
+}
+
+func main() {
+	go startHeartbeatTicker()
+	go startPresenceSweeper()
 
 	addr := fmt.Sprintf("0.0.0.0:%d", config.Port)
 	log.Printf("TamsChord Listen Together (Go) starting on %s...", addr)
 	server := &http.Server{
 		Addr:              addr,
-		Handler:           handler,
+		Handler:           routes(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       20 * time.Second,
 		WriteTimeout:      20 * time.Second,
