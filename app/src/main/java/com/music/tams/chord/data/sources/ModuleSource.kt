@@ -3,6 +3,7 @@ package com.tams.chord.data.sources
 import android.util.Log
 import com.tams.chord.data.TrackLog
 import com.tams.chord.data.model.Song
+import com.tams.chord.data.proxy.ProxyRouter
 import com.tams.chord.data.settings.AppSettings
 import com.tams.chord.data.sources.module.ModuleManager
 import com.tams.chord.data.sources.module.ModuleSearchResult
@@ -43,7 +44,7 @@ class ModuleSource(
      * what keeps the QuickJS engines alive between a search and the stream
      * call for a result it returned.
      */
-    private val manager = ModuleManager()
+    private val manager = ModuleManager(config.id)
 
     // ── Health ────────────────────────────────────────────────────────────
 
@@ -284,6 +285,7 @@ class ModuleSource(
                 )
                 return@withContext null
             }
+            ProxyRouter.rememberStreamHost(config.id, url)
             SourceStream(url = url, format = format)
         }
 
