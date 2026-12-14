@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'wxt';
+import { licenseAssets } from '../scripts/licenses';
 import { LYRIC_ORIGINS, patternOf } from './lib/lyricHosts';
 import { matchPatternsFor, siteOrigins } from './site.config';
 
@@ -83,6 +84,9 @@ export default defineConfig({
       if (STORE_BUILD || (config.command === 'build' && process.env.TAMSCHORD_LOCAL_BUILD !== '1')) {
         siteOrigins(configuredOrigins, false);
       }
+    },
+    'build:publicAssets': (_, files) => {
+      for (const [relativeDest, contents] of Object.entries(licenseAssets(false))) files.push({ relativeDest, contents });
     },
     // Firefox only: the relay content script runs on the site's origins.
     'build:manifestGenerated': (wxt, manifest) => {

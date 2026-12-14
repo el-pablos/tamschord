@@ -3,6 +3,7 @@ import { fileURLToPath, URL } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv } from 'vite';
+import { licenseAssets } from '../scripts/licenses.ts';
 import { publicOrigin, siteOrigins } from '../scripts/origins.ts';
 
 // The development extension's id, pinned by its manifest `key`
@@ -24,7 +25,15 @@ export default defineConfig(({ command, mode }) => {
     }
   }
   return {
-    plugins: [react(), tailwindcss()],
+    build: { license: { fileName: 'licenses/dependencies.md' } },
+    plugins: [react(), tailwindcss(), {
+      name: 'distribution-notices',
+      generateBundle() {
+        for (const [fileName, source] of Object.entries(licenseAssets(true))) {
+          this.emitFile({ type: 'asset', fileName, source });
+        }
+      },
+    }],
     define: {
       WEB_ORIGIN: JSON.stringify(siteOrigins(process.env.TAMSCHORD_SITE_ORIGINS, local)[0]),
       DEV_EXTENSION_ID: JSON.stringify(devExtensionId()),
