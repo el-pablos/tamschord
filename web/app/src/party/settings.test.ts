@@ -4,7 +4,6 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
-import ListenTogetherPage from '@/pages/ListenTogetherPage';
 
 vi.mock('@/data/music/queries', () => ({ useSignedIn: () => false }));
 
@@ -71,7 +70,8 @@ it('keeps preview on the approved base, without redirects or cookies', async () 
     expect.objectContaining({ redirect: 'error', credentials: 'omit' }));
 });
 
-it('edits one field without reverting the other tab’s server or nickname', () => {
+it('edits one field without reverting the other tab’s server or nickname', async () => {
+  const { default: ListenTogetherPage } = await import('@/pages/ListenTogetherPage');
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const key = 'tamschord:party';
   const host = document.createElement('div');
