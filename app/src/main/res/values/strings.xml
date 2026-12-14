@@ -667,6 +667,10 @@
     </plurals>
     <string name="integrate_spotify_canvas">Set up Spotify Canvas</string>
     <string name="lastfm_login">Last.fm login</string>
+    <string name="lastfm_setup">Set up Last.fm API keys</string>
+    <string name="lastfm_setup_hint">Enter your own API key and shared secret from last.fm/api/account/create. Each has 32 hexadecimal characters. Then sign in to authorize this device.</string>
+    <string name="lastfm_reconnect">Scrobbling is paused. Set up your API keys and reconnect. Your current session is kept until sign-in succeeds.</string>
+    <string name="lastfm_secret_label">Shared secret</string>
     <string name="lastfm_login_description">Sign in with your Last.fm account to enable scrobbling.</string>
     <string name="lastfm_waiting_for_approval">Allow TamsChord on the Last.fm page, then come back here. This finishes on its own.</string>
     <string name="lastfm_continue_in_browser">Continue to Last.fm</string>

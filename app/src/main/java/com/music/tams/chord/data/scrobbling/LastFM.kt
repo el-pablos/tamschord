@@ -230,11 +230,15 @@ object LastFM {
         )
     }
 
+    private val keyFormat = Regex("[0-9a-fA-F]{32}")
+
+    fun validKeys(key: String, secret: String) = keyFormat.matches(key) && keyFormat.matches(secret)
+
     fun initialize(
         apiKey: String,
         secret: String,
     ) {
-        require(apiKey.isNotBlank() && secret.isNotBlank()) {
+        require(validKeys(apiKey, secret)) {
             "Last.fm API credentials are not configured for this build"
         }
         configure(

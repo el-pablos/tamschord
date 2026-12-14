@@ -6864,6 +6864,42 @@ private fun UpdateAvailableAction(version: String, onClick: () -> Unit) {
 @Composable
 private fun LastfmSignInHost(hazeState: HazeState, onClose: () -> Unit) {
     val context = LocalContext.current
+    var key by remember { mutableStateOf(AppSettings.lastfmApiKey.value) }
+    var secret by remember { mutableStateOf(AppSettings.lastfmSecret.value) }
+    var setup by remember { mutableStateOf(!LastFM.validKeys(key, secret)) }
+    if (setup) {
+        androidx.compose.material3.AlertDialog(
+            properties = androidx.compose.ui.window.DialogProperties(
+                securePolicy = androidx.compose.ui.window.SecureFlagPolicy.SecureOn,
+            ),
+            onDismissRequest = onClose,
+            title = { Text(stringResource(R.string.lastfm_setup)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.lastfm_setup_hint))
+                    val keyboard = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Password)
+                    val mask = androidx.compose.ui.text.input.PasswordVisualTransformation()
+                    androidx.compose.material3.OutlinedTextField(
+                        value = key, onValueChange = { key = it.trim() }, singleLine = true,
+                        keyboardOptions = keyboard, visualTransformation = mask,
+                        label = { Text(stringResource(R.string.resonance_api_key)) },
+                    )
+                    androidx.compose.material3.OutlinedTextField(
+                        value = secret, onValueChange = { secret = it.trim() }, singleLine = true,
+                        keyboardOptions = keyboard, visualTransformation = mask,
+                        label = { Text(stringResource(R.string.lastfm_secret_label)) },
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = LastFM.validKeys(key, secret), onClick = { setup = false }) {
+                    Text(stringResource(R.string.sign_in))
+                }
+            },
+            dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } },
+        )
+        return
+    }
     // Last.fm's web sign-in: a token, the person approves it on
     // last.fm, and the token is traded for a session. Password sign-in
     // (auth.getMobileSession) needs Pro on the key's owner since
@@ -6889,10 +6925,7 @@ private fun LastfmSignInHost(hazeState: HazeState, onClose: () -> Unit) {
             lastfmStarting = true
             loginScope.launch {
                 val token = runCatching {
-                    LastFM.initialize(
-                        apiKey = AppSettings.lastfmApiKey.value,
-                        secret = AppSettings.lastfmSecret.value,
-                    )
+                    LastFM.initialize(key, secret)
                     LastFM.getToken().getOrThrow().token
                 }.getOrElse { e ->
                     lastfmError = e.message ?: context.getString(R.string.login_failed)
@@ -6904,7 +6937,10 @@ private fun LastfmSignInHost(hazeState: HazeState, onClose: () -> Unit) {
                 openLastfmPage(token)
                 LastFM.awaitSession(token)
                     .onSuccess { auth ->
+                        // Replace an existing session only after this key pair has been authorized.
                         AppSettings.setLastfmSessionKey(auth.session.key)
+                        AppSettings.setLastfmApiKey(key)
+                        AppSettings.setLastfmSecret(secret)
                         AppSettings.setLastfmUsername(auth.session.name)
                         AppSettings.setLastfmEnabled(true)
                         onClose()
