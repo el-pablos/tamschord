@@ -58,7 +58,7 @@ export interface AddonManifest {
   settings: AddonSetting[];
   /** `allowDownloads`; the desktop app has no downloads, but it is kept with the source. */
   downloadsAllowed: boolean;
-  /** `tamschordAuth`: every request has to carry addon auth's token and proof. */
+  /** Either manifest spelling can require verification. */
   requiresTamsChordAuth: boolean;
 }
 
@@ -83,7 +83,7 @@ export function parseManifest(raw: unknown): AddonManifest {
     resources: strList(o.resources),
     settings,
     downloadsAllowed: asFlag(o.allowDownloads) ?? true,
-    requiresTamsChordAuth: asFlag(o.tamschordAuth) ?? false,
+    requiresTamsChordAuth: asFlag(o.bitchordAuth) === true || asFlag(o.tamschordAuth) === true,
   };
 }
 

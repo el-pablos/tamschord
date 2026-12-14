@@ -128,7 +128,7 @@ export class AddonClient {
   private readonly streams = new SharedCalls<AddonStream>(STREAM_TTL_MS);
   /** A 429 is about the server, not one request: everything waits it out. */
   private quietUntil = 0;
-  /** Learned from the manifest or a `401 WWW-Authenticate: TamsChord`; until then nothing is sent. */
+  /** Learned from the manifest or a `401 WWW-Authenticate: BitChord`; until then nothing is sent. */
   private authRequired = false;
 
   /** [pickedQuality]: the `quality` value chosen for this addon, or null for its first option. */

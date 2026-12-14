@@ -216,7 +216,7 @@ export interface BridgeMethods {
   /**
    * An addon request, made by the desktop app's main process: no CORS, no
    * cookies, and TamsChord's auth headers when `auth` is set or the addon asks
-   * with `401 WWW-Authenticate: TamsChord`. Refused `unauthenticated` when this
+   * with `401 WWW-Authenticate: BitChord`. Refused `unauthenticated` when this
    * computer can't be verified, `network` when verification is briefly down.
    */
   'addon.fetch': { params: AddonFetchParams; result: AddonFetchResult };
