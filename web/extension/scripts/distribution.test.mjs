@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { unzipSync } from 'fflate';
+import { sourceCommit } from '../../scripts/licenses.ts';
 
 const root = new URL('../../../', import.meta.url);
 const read = (file) => readFileSync(new URL(file, root));
 const dist = (file) => read(`web/app/dist/${file}`);
-const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+const commit = existsSync(new URL('.git', root))
+  ? execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
+  : process.env.TAMSCHORD_SOURCE_SHA?.toLowerCase();
+assert.equal(sourceCommit(), commit);
 const source = `https://github.com/el-pablos/TamsChord/tree/${commit}`;
 
 function check(readAsset) {
