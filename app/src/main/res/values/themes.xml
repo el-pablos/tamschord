@@ -4,4 +4,18 @@
     <style name="Theme.TamsChord" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="android:windowBackground">@android:color/black</item>
     </style>
+
+    <!--
+      Android Auto's colours for TamsChord (manifest: com.google.android.gms.car.application.theme):
+      the car's highlights take TamsChord's red. Only accents: Now Playing keeps the colours
+      Android Auto takes from each song's album artwork.
+    -->
+    <style name="Theme.TamsChord.Car" parent="">
+        <item name="colorPrimary">@color/tamschord_red</item>
+        <item name="colorPrimaryDark">@color/tamschord_red</item>
+        <item name="colorAccent">@color/tamschord_red_light</item>
+        <item name="android:colorPrimary">@color/tamschord_red</item>
+        <item name="android:colorPrimaryDark">@color/tamschord_red</item>
+        <item name="android:colorAccent">@color/tamschord_red_light</item>
+    </style>
 </resources>
