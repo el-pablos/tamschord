@@ -78,14 +78,18 @@ function StartOrJoin({ signedIn }: { signedIn: boolean }) {
   const navigate = useNavigate();
   const [code, setCode] = useState('');
   const [settings, setSettings] = useState(partySettings);
-  const invalid = !!settings.customServer && !sanitizeServerUrl(settings.customServer);
-  const unavailable = invalid || (!settings.customServer && !config.partyServerUrl);
+  const [serverDraft, setServerDraft] = useState(settings.customServer);
+  const invalid = !!serverDraft && !sanitizeServerUrl(serverDraft);
+  const unavailable = invalid || (!serverDraft && !config.partyServerUrl);
   const autoplay = usePlayer((s) => s.autoplay);
   const create = useMutation({ mutationFn: () => createParty({ autoplayEnabled: autoplay }) });
   const update = (change: Partial<typeof settings>) => {
     if (!change.customServer || sanitizeServerUrl(change.customServer)) savePartySettings(change);
-    // Refresh the other field from storage, but keep the draft URL as typed (including a trailing slash).
-    setSettings({ ...partySettings(), ...change });
+    const saved = partySettings();
+    // A nickname edit should only replace the draft if another tab changed the saved server.
+    if (change.customServer !== undefined) setServerDraft(change.customServer);
+    else if (saved.customServer !== settings.customServer) setServerDraft(saved.customServer);
+    setSettings(saved);
   };
 
   return (
@@ -147,7 +151,7 @@ function StartOrJoin({ signedIn }: { signedIn: boolean }) {
             className={settingsUi.input}
             placeholder={config.partyServerUrl || 'https://…'}
             aria-invalid={invalid}
-            value={settings.customServer}
+            value={serverDraft}
             onChange={(e) => update({ customServer: e.currentTarget.value })}
           />
         </label>

@@ -101,12 +101,27 @@ it('edits one field without reverting the other tab’s server or nickname', asy
     edit(server, `${server.value}room`);
     expect.soft(stored()).toEqual({ customServer: 'https://jam.test/room', nickname: 'Rani' });
     expect.soft(nickname.value).toBe('Rani');
+    const join = host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    edit(host.querySelector<HTMLInputElement>('input[aria-label="Party code"]')!, 'ABC123');
+    expect(join.disabled).toBe(false);
     edit(server, 'https://user@jam.test');
     expect(stored().customServer).toBe('https://jam.test/room');
+    expect(join.disabled).toBe(true);
+    for (const name of ['Ra', 'Rani']) {
+      edit(nickname, name);
+      expect(stored()).toEqual({ customServer: 'https://jam.test/room', nickname: name });
+      expect.soft(server.value).toBe('https://user@jam.test');
+      expect.soft(server.getAttribute('aria-invalid')).toBe('true');
+      expect.soft(host.querySelector('[role="alert"]')).not.toBeNull();
+      expect.soft(join.disabled).toBe(true);
+    }
     localStorage.setItem(key, JSON.stringify({ customServer: 'https://NEXT.test/room/', nickname: 'Rani' }));
     edit(nickname, 'Adi');
     expect(stored()).toEqual({ customServer: 'https://NEXT.test/room/', nickname: 'Adi' });
     expect(server.value).toBe('https://NEXT.test/room/');
+    expect(server.getAttribute('aria-invalid')).toBe('false');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(join.disabled).toBe(false);
   } finally {
     act(() => root.unmount());
     client.clear();
