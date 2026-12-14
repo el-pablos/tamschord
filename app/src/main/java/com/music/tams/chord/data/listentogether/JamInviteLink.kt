@@ -16,10 +16,7 @@ data class ParsedJamInvite(
 /** Relays a TamsChord web or scheme invite from [com.tams.chord.MainActivity] to Compose. */
 object JamInviteLink {
 
-    const val ORIGIN = "https://tamschord.kushagrasingh.in"
-
     private const val EXTRA_CONSUMED = "tamschord.jamInviteConsumed"
-    private const val HOST = "tamschord.kushagrasingh.in"
     private const val CUSTOM_SCHEME = "tamschord"
     private const val CUSTOM_HOST = "party"
 
@@ -45,45 +42,39 @@ object JamInviteLink {
     }
 
     /** Returns the normalized party code only for the public invite URL shape. */
-    fun parse(value: String?): String? = parseInvite(value)?.code
+    fun parse(value: String?, origin: String = ListenTogether.defaultServer): String? = parseInvite(value, origin)?.code
 
     /**
      * Parses an incoming invite:
      * 1. tamschord://party/<CODE>?server=<SERVER>
-     * 2. https://tamschord.kushagrasingh.in/invite/<CODE>?server=<SERVER>
+     * 2. https://<party-host>/invite/<CODE>?server=<SERVER>
      */
-    fun parseInvite(value: String?): ParsedJamInvite? {
+    fun parseInvite(value: String?, origin: String = ListenTogether.defaultServer): ParsedJamInvite? {
         val uri = runCatching { URI(value ?: return null) }.getOrNull() ?: return null
         val scheme = uri.scheme?.lowercase() ?: return null
         val host = uri.host?.lowercase() ?: return null
         val query = uri.rawQuery
-        val server = extractQueryParam(query, "server")?.let { sanitizeServerUrl(it) }
+        if (uri.rawUserInfo != null) return null
+        val server = extractQueryParam(query, "server")?.let {
+            val parsed = ListenTogether.parseAndNormalizeServerUrl(it) as? ServerUrlValidationResult.Valid
+            parsed?.normalizedUrl?.takeIf(String::isNotEmpty) ?: return null
+        }
 
         // 1. Custom scheme: tamschord://party/<CODE> or tamschord://party?code=<CODE>
-        if (scheme == CUSTOM_SCHEME && host == CUSTOM_HOST) {
-            val pathPart = uri.path.orEmpty().trim('/').takeIf { it.isNotBlank() }
+        if (scheme == CUSTOM_SCHEME && host == CUSTOM_HOST && uri.port == -1) {
+            val pathPart = uri.path.orEmpty().removePrefix("/").takeIf { it.isNotBlank() }
             val candidate = pathPart ?: extractQueryParam(query, "code") ?: return null
             val code = cleanCode(candidate) ?: return null
             return ParsedJamInvite(code = code, serverUrl = server)
         }
 
-        // 2. Official web domain: https://tamschord.kushagrasingh.in/invite/<CODE>
-        if (scheme == "https" && host == HOST) {
-            val match = INVITE_PATH.matchEntire(uri.path.orEmpty()) ?: return null
-            val code = match.groupValues[1].uppercase()
-            return ParsedJamInvite(code = code, serverUrl = server)
-        }
-
-        return null
+        val code = JamInvite.parse(value, origin) ?: return null
+        return ParsedJamInvite(code, server)
     }
 
-    fun url(code: String, customServer: String? = null): String {
-        val base = customServer?.trim()?.trimEnd('/')
-        return if (!base.isNullOrBlank() && !base.equals(ORIGIN, ignoreCase = true)) {
-            "$base/invite/${code.uppercase()}"
-        } else {
-            "$ORIGIN/invite/${code.uppercase()}"
-        }
+    fun url(code: String, customServer: String? = null, origin: String = ListenTogether.defaultServer): String {
+        val base = customServer?.trim()?.trimEnd('/').orEmpty().ifBlank { origin }
+        return if (base.isBlank()) schemeUrl(code) else JamInvite.url(code, base)
     }
 
     fun schemeUrl(code: String, customServer: String? = null): String {
@@ -97,9 +88,10 @@ object JamInviteLink {
         }
     }
 
+    private val CODE = Regex("[A-Za-z0-9]{${ListenTogether.CODE_LENGTH}}")
+
     private fun cleanCode(raw: String): String? {
-        val cleaned = raw.filter { it.isLetterOrDigit() }.uppercase()
-        return if (cleaned.length == ListenTogether.CODE_LENGTH) cleaned else null
+        return raw.takeIf { CODE.matches(it) }?.uppercase()
     }
 
     private fun extractQueryParam(query: String?, paramName: String): String? {
@@ -110,20 +102,4 @@ object JamInviteLink {
             ?.getOrNull(1)
             ?.let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) }
     }
-
-    private fun sanitizeServerUrl(raw: String?): String? {
-        val trimmed = raw?.trim()?.trimEnd('/') ?: return null
-        if (trimmed.isBlank()) return null
-        val withScheme = if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) {
-            trimmed
-        } else {
-            "https://$trimmed"
-        }
-        val uri = runCatching { URI(withScheme) }.getOrNull() ?: return null
-        if (uri.host.isNullOrBlank()) return null
-        return withScheme
-    }
-
-    private val INVITE_PATH = Regex("""/invite/([A-Za-z0-9]{${ListenTogether.CODE_LENGTH}})""")
 }
-

@@ -293,6 +293,7 @@ object ListenTogether {
             return ServerUrlValidationResult.Invalid(ServerUrlError.InvalidScheme)
         }
 
+        if (uri.rawUserInfo != null) return ServerUrlValidationResult.Invalid(ServerUrlError.InvalidHost)
         if (!uri.rawQuery.isNullOrEmpty() || candidate.contains("?")) {
             return ServerUrlValidationResult.Invalid(ServerUrlError.HasQuery)
         }
@@ -403,10 +404,7 @@ object ListenTogether {
     fun activePartyServerBase(): String? = activePartyServerBase
 
     /** The invite URL for a code, pointing at whichever server holds the party. */
-    fun inviteLink(code: String): String {
-        val host = activePartyServerBase()
-        return if (host == null || host == defaultServer) JamInviteLink.url(code, null) else JamInviteLink.url(code, host)
-    }
+    fun inviteLink(code: String): String = JamInviteLink.url(code, activePartyServerBase())
 
     /** Whether idle operations are currently falling back to the default server. */
     val isUsingDefaultFallback: Boolean

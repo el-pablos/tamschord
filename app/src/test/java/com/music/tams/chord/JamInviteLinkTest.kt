@@ -18,12 +18,31 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class JamInviteLinkTest {
+    private val origin = "https://party.example.test"
+    private fun parse(value: String) = JamInviteLink.parse(value, origin)
+
+    @Test
+    fun `the default invite follows the configured server`() {
+        val server = BuildConfig.LISTEN_TOGETHER_SERVER.trimEnd('/')
+        val expected = if (server.isEmpty()) "tamschord://party/JAM001" else "$server/invite/JAM001"
+        assertEquals(expected, ListenTogether.inviteLink("JAM001"))
+    }
+
+    @Test
+    fun `rejects unsafe server overrides and unrelated authorities`() {
+        assertNull(JamInviteLink.parseInvite("tamschord://party/ABC123?server=https%3A%2F%2Fu%40example.org"))
+        assertNull(JamInviteLink.parseInvite("tamschord://party/ABC123?server=https%3A%2F%2Fexample.org%3F"))
+        assertNull(JamInviteLink.parseInvite("tamschord://party/ABC123?server=%ZZ"))
+        assertNull(JamInviteLink.parseInvite("tamschord://party/ABC/123"))
+        assertNull(JamInviteLink.parseInvite("tamschord://party:443/ABC123"))
+        assertNull(parse("$origin:8080/invite/ABC123"))
+    }
 
     @Test
     fun `parses and normalizes a public invite`() {
         assertEquals(
             "A1B2C3",
-            JamInviteLink.parse("https://tamschord.kushagrasingh.in/invite/a1b2c3"),
+            parse("$origin/invite/a1b2c3"),
         )
     }
 
@@ -31,26 +50,26 @@ class JamInviteLinkTest {
     fun `accepts query parameters without making them part of the code`() {
         assertEquals(
             "ABC123",
-            JamInviteLink.parse("https://tamschord.kushagrasingh.in/invite/ABC123?from=share"),
+            parse("$origin/invite/ABC123?from=share"),
         )
     }
 
     @Test
     fun `rejects other hosts schemes paths and malformed codes`() {
-        assertNull(JamInviteLink.parse("http://tamschord.kushagrasingh.in/invite/ABC123"))
-        assertNull(JamInviteLink.parse("https://example.com/invite/ABC123"))
-        assertNull(JamInviteLink.parse("https://tamschord.kushagrasingh.in/"))
-        assertNull(JamInviteLink.parse("https://tamschord.kushagrasingh.in/download"))
-        assertNull(JamInviteLink.parse("https://tamschord.kushagrasingh.in/invite/ABC123/"))
-        assertNull(JamInviteLink.parse("https://tamschord.kushagrasingh.in/invite/ABC123/extra"))
-        assertNull(JamInviteLink.parse("https://tamschord.kushagrasingh.in/invite/TOO-LONG"))
+        assertNull(parse("http://party.example.test/invite/ABC123"))
+        assertNull(parse("https://example.com/invite/ABC123"))
+        assertNull(parse("$origin/"))
+        assertNull(parse("$origin/download"))
+        assertNull(parse("$origin/invite/ABC123/"))
+        assertNull(parse("$origin/invite/ABC123/extra"))
+        assertNull(parse("$origin/invite/TOO-LONG"))
     }
 
     @Test
     fun `builds the canonical share URL`() {
         assertEquals(
-            "https://tamschord.kushagrasingh.in/invite/ABC123",
-            JamInviteLink.url("abc123"),
+            "$origin/invite/ABC123",
+            JamInviteLink.url("abc123", origin = origin),
         )
     }
 
@@ -65,12 +84,12 @@ class JamInviteLinkTest {
             JamInviteLink.url("abc123", "https://my-party.onrender.com/"),
         )
         assertEquals(
-            "https://tamschord.kushagrasingh.in/invite/ABC123",
-            JamInviteLink.url("abc123", ""),
+            "$origin/invite/ABC123",
+            JamInviteLink.url("abc123", "", origin),
         )
         assertEquals(
-            "https://tamschord.kushagrasingh.in/invite/ABC123",
-            JamInviteLink.url("abc123", null),
+            "$origin/invite/ABC123",
+            JamInviteLink.url("abc123", null, origin),
         )
     }
 
@@ -102,7 +121,7 @@ class JamInviteLinkTest {
 
     @Test
     fun `parses web invite with server parameter`() {
-        val invite = JamInviteLink.parseInvite("https://tamschord.kushagrasingh.in/invite/ABC123?server=https%3A%2F%2Fcustom.example.com")
+        val invite = JamInviteLink.parseInvite("$origin/invite/ABC123?server=https%3A%2F%2Fcustom.example.com", origin)
         assertEquals("ABC123", invite?.code)
         assertEquals("https://custom.example.com", invite?.serverUrl)
     }
@@ -128,27 +147,15 @@ class JamInviteLinkTest {
 
     @Test
     fun `invariant 1 default server generates canonical invite`() {
-        val code = "JAM001"
-        val activePartyHost = ListenTogether.defaultServer
-        val link = if (activePartyHost == ListenTogether.defaultServer) {
-            JamInviteLink.url(code, null)
-        } else {
-            JamInviteLink.url(code, activePartyHost)
-        }
-        assertEquals("https://tamschord.kushagrasingh.in/invite/JAM001", link)
+        assertEquals("$origin/invite/JAM001", JamInviteLink.url("JAM001", origin = origin))
+        assertEquals("tamschord://party/JAM001", JamInviteLink.url("JAM001", origin = ""))
     }
 
     @Test
     fun `invariant 2 custom server does not masquerade as default`() {
-        val code = "JAM002"
-        val customHost = "https://custom.jam.example.com"
-        val link = if (customHost == ListenTogether.defaultServer) {
-            JamInviteLink.url(code, null)
-        } else {
-            JamInviteLink.url(code, customHost)
-        }
-        assertEquals("https://custom.jam.example.com/invite/JAM002", link)
-        assertNotEquals("https://tamschord.kushagrasingh.in/invite/JAM002", link)
+        val link = JamInviteLink.url("jam002", "https://custom.jam.example.com/live/", origin)
+        assertEquals("https://custom.jam.example.com/live/invite/JAM002", link)
+        assertNull(parse(link))
     }
 
     @Test
@@ -165,8 +172,8 @@ class JamInviteLinkTest {
 
     @Test
     fun `invariant 4 explicit invite target ignores idle fallback`() {
-        val explicitInvite = "https://tamschord.kushagrasingh.in/invite/JAM004?server=https%3A%2F%2Ftarget.party.com"
-        val parsed = JamInviteLink.parseInvite(explicitInvite)
+        val explicitInvite = "$origin/invite/JAM004?server=https%3A%2F%2Ftarget.party.com"
+        val parsed = JamInviteLink.parseInvite(explicitInvite, origin)
         assertEquals("JAM004", parsed?.code)
         assertEquals("https://target.party.com", parsed?.serverUrl)
 
@@ -576,4 +583,3 @@ class JamInviteLinkTest {
         assertEquals(ServerConnectionState.CustomOnline(25L), currentState)
     }
 }
-
