@@ -20,7 +20,7 @@ import uuid
 import websockets
 from urllib.request import Request, urlopen
 
-DEFAULT_SERVER = "http://localhost:8000"
+DEFAULT_SERVER = "https://tamschord-67v8.onrender.com"
 
 
 def post(url, body):

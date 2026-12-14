@@ -1,5 +1,5 @@
 module github.com/el-pablos/tamschord/backend
 
-go 1.23
+go 1.27.0
 
 require github.com/gorilla/websocket v1.5.3 // indirect

@@ -5,7 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/el-pablos/tamschord/backend/config"
+	"github.com/KabirSinghBhatia/TamsChord/backend/config"
 )
 
 // A forwarded chain is append-only, so only the last entry was written by the
