@@ -4,16 +4,15 @@ import com.tams.chord.data.Http
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import org.jsoup.Jsoup
 import org.jsoup.nodes.TextNode
+import java.io.IOException
 import java.net.URLEncoder
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -33,38 +32,20 @@ import java.util.concurrent.TimeUnit
  */
 object Genius {
 
-    /**
-     * What this says it is, which is deliberately not a browser.
-     *
-     * It used to claim Chrome 124, on the usual reasoning that a site serves a
-     * scraper better if it looks like a person. That reasoning has inverted:
-     * Genius sits behind Cloudflare, and Cloudflare now challenges a
-     * browser-claiming User-Agent whose TLS fingerprint and `sec-ch-ua`
-     * headers do not back the claim. Measured against both endpoints in
-     * September 2026, from the same host and the same second: a Chrome UA is
-     * answered `403` with a bot-challenge page, and a plain one is answered
-     * `200` with the JSON and the lyrics HTML. Claiming to be a browser was
-     * the thing getting this blocked.
-     *
-     * The cost of the 403 was invisible. [httpGet] reads any non-2xx as null,
-     * which travels up as "no lyrics for this track" — indistinguishable from
-     * a song Genius genuinely does not have.
-     */
+    // Identify the app; a refused request must not be retried with a different song query.
     private const val USER_AGENT = "TamsChord"
 
     private val json by lazy { Json { ignoreUnknownKeys = true; isLenient = true } }
 
     private val httpClient by lazy {
-        Http.client.newBuilder()
+        Http.transportClient.newBuilder()
             .callTimeout(8, TimeUnit.SECONDS)
             .connectTimeout(4, TimeUnit.SECONDS)
             .build()
     }
 
     suspend fun lyrics(title: String, artist: String): List<LyricLine>? = withContext(Dispatchers.IO) {
-        runCatching {
-            scrapeLyrics(title, artist)
-        }.getOrNull()
+        scrapeLyrics(title, artist)
     }
 
     private fun scrapeLyrics(title: String, artist: String): List<LyricLine>? {
@@ -324,17 +305,21 @@ object Genius {
         val artist: String,
     )
 
-    private fun httpGet(url: String): String? = runCatching {
+    internal fun httpGet(url: String): String? {
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", USER_AGENT)
             .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,application/json,*/*;q=0.8")
             .header("Accept-Language", "en-US,en;q=0.9")
             .build()
-        httpClient.newCall(request).execute().use { response ->
-            if (response.isSuccessful) response.body?.string() else null
+        return httpClient.newCall(request).execute().use { response ->
+            when {
+                response.isSuccessful -> response.body?.string()
+                response.code == 404 -> null
+                else -> throw IOException("Genius HTTP ${response.code}")
+            }
         }
-    }.getOrNull()
+    }
 
     private fun fetchHtml(url: String): String? = httpGet(url)
 
