@@ -1,7 +1,6 @@
 package com.tams.chord.data.listentogether
 
 import android.content.Intent
-import com.tams.chord.BuildConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,25 +16,10 @@ data class ParsedJamInvite(
 /** Relays a TamsChord web or scheme invite from [com.tams.chord.MainActivity] to Compose. */
 object JamInviteLink {
 
-    /**
-     * The public origin this build's default party server is reachable at, from
-     * [BuildConfig.LISTEN_TOGETHER_SERVER]. Empty when no default server is
-     * configured — in that state the Listen Together screen asks for an address,
-     * and invite links fall back to the custom scheme.
-     *
-     * Internal set so unit tests can point this at a known origin.
-     */
-    var ORIGIN: String = BuildConfig.LISTEN_TOGETHER_SERVER
-        internal set
+    const val ORIGIN = "https://tamschord.kushagrasingh.in"
 
     private const val EXTRA_CONSUMED = "tamschord.jamInviteConsumed"
-
-    /** The host extracted from [ORIGIN]; blank when no default server is set. */
-    private val HOST: String
-        get() = runCatching {
-            java.net.URI(ORIGIN).host?.lowercase().orEmpty()
-        }.getOrDefault("")
-
+    private const val HOST = "tamschord.kushagrasingh.in"
     private const val CUSTOM_SCHEME = "tamschord"
     private const val CUSTOM_HOST = "party"
 
@@ -66,7 +50,7 @@ object JamInviteLink {
     /**
      * Parses an incoming invite:
      * 1. tamschord://party/<CODE>?server=<SERVER>
-     * 2. https://<your-party-server>/invite/<CODE>?server=<SERVER>
+     * 2. https://tamschord.kushagrasingh.in/invite/<CODE>?server=<SERVER>
      */
     fun parseInvite(value: String?): ParsedJamInvite? {
         val uri = runCatching { URI(value ?: return null) }.getOrNull() ?: return null
@@ -83,7 +67,7 @@ object JamInviteLink {
             return ParsedJamInvite(code = code, serverUrl = server)
         }
 
-        // 2. Official web domain: https://<your-party-server>/invite/<CODE>
+        // 2. Official web domain: https://tamschord.kushagrasingh.in/invite/<CODE>
         if (scheme == "https" && host == HOST) {
             val match = INVITE_PATH.matchEntire(uri.path.orEmpty()) ?: return null
             val code = match.groupValues[1].uppercase()
@@ -97,11 +81,8 @@ object JamInviteLink {
         val base = customServer?.trim()?.trimEnd('/')
         return if (!base.isNullOrBlank() && !base.equals(ORIGIN, ignoreCase = true)) {
             "$base/invite/${code.uppercase()}"
-        } else if (ORIGIN.isNotBlank()) {
-            "$ORIGIN/invite/${code.uppercase()}"
         } else {
-            // No default origin: share the custom scheme link instead.
-            schemeUrl(code, null)
+            "$ORIGIN/invite/${code.uppercase()}"
         }
     }
 
