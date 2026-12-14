@@ -37,6 +37,11 @@ export async function fetchPublished(): Promise<PublishedExtension | null> {
   if (typeof body?.version !== 'string' || !/^\d+(?:\.\d+){0,3}$/.test(body.version)) return null;
   if (body.files?.chrome !== `tamschord-extension-chrome (${body.version}).zip` ||
       body.files?.firefox !== `tamschord-extension-firefox (${body.version}).zip`) return null;
+  for (const name of [body.files.chrome, body.files.firefox]) {
+    const zip = await fetch(downloadUrl(name), { method: 'HEAD', cache: 'no-store', redirect: 'error' }).catch(() => null);
+    // SPA hosts may serve index.html for a missing download with status 200.
+    if (!zip?.ok || zip.headers.get('content-length') === '0' || zip.headers.get('content-type')?.includes('text/html')) return null;
+  }
   return body;
 }
 

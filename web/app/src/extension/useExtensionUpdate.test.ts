@@ -9,8 +9,25 @@ it('falls back to the stable ZIPs when the update manifest is incomplete or stal
       vi.stubGlobal('fetch', async () => Response.json(body));
       expect(await fetchPublished()).toBeNull();
     }
-    vi.stubGlobal('fetch', async () => Response.json(release));
+    vi.stubGlobal('location', { origin: 'https://music.test' });
+    for (const missing of [files.chrome, files.firefox]) {
+      vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+        if (init.method !== 'HEAD') return Response.json(release);
+        return new Response(null, { status: decodeURIComponent(url).endsWith(missing) ? 404 : 200 });
+      });
+      expect(await fetchPublished()).toBeNull();
+    }
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => init.method === 'HEAD'
+      ? new Response(null, { headers: { 'Content-Type': 'text/html' } }) : Response.json(release));
+    expect(await fetchPublished()).toBeNull();
+    const checked: string[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (init.method !== 'HEAD') return Response.json(release);
+      checked.push(decodeURIComponent(url));
+      return new Response(null, { headers: { 'Content-Type': 'application/zip' } });
+    });
     expect(await fetchPublished()).toEqual(release);
+    expect(checked.sort()).toEqual([`https://music.test/downloads/${files.chrome}`, `https://music.test/downloads/${files.firefox}`]);
   } finally {
     vi.unstubAllGlobals();
   }

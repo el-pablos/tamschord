@@ -103,6 +103,19 @@ jobs:
         with:
           name: site-${{ github.sha }}
           path: dist
+      - name: Verify downloaded ZIPs before upload
+        working-directory: dist/downloads
+        run: |
+          version=$(jq -er '.version | strings' extension.json)
+          [[ "$version" =~ ^[0-9]+(\.[0-9]+){0,3}$ ]]
+          jq -e '.files | keys == ["chrome", "firefox"]' extension.json
+          for browser in chrome firefox; do
+            name=$(jq -er --arg browser "$browser" '.files[$browser]' extension.json)
+            [[ "$name" == "tamschord-extension-$browser ($version).zip" ]]
+            test -s "$name"
+            cmp "$name" "tamschord-extension-$browser.zip"
+            unzip -tq "$name"
+          done
       - name: Install Wrangler without deployment credentials
         run: npm install --no-save wrangler@4.63.0
       - name: Direct upload of static files only
