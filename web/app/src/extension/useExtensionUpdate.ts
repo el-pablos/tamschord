@@ -30,11 +30,14 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
-async function fetchPublished(): Promise<PublishedExtension | null> {
+export async function fetchPublished(): Promise<PublishedExtension | null> {
   const response = await fetch(config.extensionManifestUrl, { cache: 'no-store' });
   if (!response.ok) return null;
-  const body = (await response.json()) as Partial<PublishedExtension>;
-  return typeof body.version === 'string' && body.files ? (body as PublishedExtension) : null;
+  const body = (await response.json().catch(() => null)) as PublishedExtension | null;
+  if (typeof body?.version !== 'string' || !/^\d+(?:\.\d+){0,3}$/.test(body.version)) return null;
+  if (body.files?.chrome !== `tamschord-extension-chrome (${body.version}).zip` ||
+      body.files?.firefox !== `tamschord-extension-firefox (${body.version}).zip`) return null;
+  return body;
 }
 
 /**

@@ -3,9 +3,6 @@
   <head>
     <meta charset="UTF-8" />
     <script>
-      // The extension trusts https://tamschord.in only (web/extension/site.config.ts),
-      // so www goes there before anything loads, keeping its path and query.
-      if (location.hostname === 'www.tamschord.in') location.replace('https://tamschord.in' + location.pathname + location.search + location.hash);
       try {
         var t = localStorage.getItem('tamschord:theme');
         // Dark unless the listener chose otherwise; "system" follows the OS.

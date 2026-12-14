@@ -3,6 +3,7 @@ import { useState, type ComponentType } from 'react';
 import { FaChrome, FaFirefoxBrowser } from 'react-icons/fa';
 import { SiDiscord, SiSpotify, SiYoutubemusic } from 'react-icons/si';
 import type { Capability } from '@tamschord/shared/bridge';
+import { version as packagedVersion } from '../../../extension/package.json';
 import { PageHeader } from '@/components/PageHeader';
 import { config } from '@/config';
 import { useExtension, type ExtensionStatus } from '@/extension/useExtension';
@@ -27,10 +28,10 @@ interface Download {
 /**
  * The two builds, as published (extension.json): the zip and the folder in it
  * carry the version, "tamschord-extension-chrome (0.4.3)". Before that file
- * has loaded, the configured URLs and the unversioned names stand in.
+ * has loaded, the stable URLs point to the same versioned folders.
  */
 function downloadsFor(published: PublishedExtension | null): Download[] {
-  const folder = (browser: Browser) => `tamschord-extension-${browser}${published ? ` (${published.version})` : ''}`;
+  const folder = (browser: Browser) => `tamschord-extension-${browser} (${published?.version ?? packagedVersion})`;
   return [
     {
       browser: 'chrome',
