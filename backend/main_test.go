@@ -13,10 +13,10 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/KabirSinghBhatia/TamsChord/backend/clock"
-	"github.com/KabirSinghBhatia/TamsChord/backend/config"
-	"github.com/KabirSinghBhatia/TamsChord/backend/presence"
-	"github.com/KabirSinghBhatia/TamsChord/backend/protocol"
+	"github.com/el-pablos/tamschord/backend/clock"
+	"github.com/el-pablos/tamschord/backend/config"
+	"github.com/el-pablos/tamschord/backend/presence"
+	"github.com/el-pablos/tamschord/backend/protocol"
 )
 
 func setupTestServer() *httptest.Server {

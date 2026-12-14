@@ -18,13 +18,13 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/KabirSinghBhatia/TamsChord/backend/clock"
-	"github.com/KabirSinghBhatia/TamsChord/backend/codes"
-	"github.com/KabirSinghBhatia/TamsChord/backend/config"
-	"github.com/KabirSinghBhatia/TamsChord/backend/hub"
-	"github.com/KabirSinghBhatia/TamsChord/backend/party"
-	"github.com/KabirSinghBhatia/TamsChord/backend/presence"
-	"github.com/KabirSinghBhatia/TamsChord/backend/protocol"
+	"github.com/el-pablos/tamschord/backend/clock"
+	"github.com/el-pablos/tamschord/backend/codes"
+	"github.com/el-pablos/tamschord/backend/config"
+	"github.com/el-pablos/tamschord/backend/hub"
+	"github.com/el-pablos/tamschord/backend/party"
+	"github.com/el-pablos/tamschord/backend/presence"
+	"github.com/el-pablos/tamschord/backend/protocol"
 )
 
 var (

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/KabirSinghBhatia/TamsChord/backend/codes"
-	"github.com/KabirSinghBhatia/TamsChord/backend/config"
+	"github.com/el-pablos/tamschord/backend/codes"
+	"github.com/el-pablos/tamschord/backend/config"
 )
 
 func TestCodeNormalisation(t *testing.T) {
