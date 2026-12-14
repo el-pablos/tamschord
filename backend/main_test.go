@@ -489,6 +489,44 @@ func TestInviteDeepLinkUsesPublicOrigin(t *testing.T) {
 	}
 }
 
+func TestInviteWebAndNativeTargets(t *testing.T) {
+	ts := setupTestServer()
+	defer ts.Close()
+	p, err := store.Create()
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldOrigin, oldAllowed := config.PublicOrigin, config.AllowedOrigins
+	t.Cleanup(func() { config.PublicOrigin, config.AllowedOrigins = oldOrigin, oldAllowed })
+	config.PublicOrigin = "https://party.example.org"
+	config.AllowedOrigins = []string{"https://web.example.org"}
+	t.Setenv("JAM_PUBLIC_PREFIX", "/live")
+	t.Setenv("JAM_WEB_ORIGIN", "https://web.example.org")
+	page := func() string {
+		res, err := http.Get(ts.URL + "/invite/" + p.Code)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var buf bytes.Buffer
+		if _, err := buf.ReadFrom(res.Body); err != nil {
+			t.Fatal(err)
+		}
+		return buf.String()
+	}
+	body := page()
+	query := "?server=" + url.QueryEscape("https://party.example.org/live")
+	for _, prefix := range []string{"tamschord://party/", "intent://party/", "https://web.example.org/invite/"} {
+		if !strings.Contains(body, prefix+p.Code+query) {
+			t.Errorf("missing full base on %s", prefix)
+		}
+	}
+	t.Setenv("JAM_WEB_ORIGIN", "https://unlisted.example.org")
+	if strings.Contains(page(), "unlisted.example.org") {
+		t.Fatal("unapproved web origin")
+	}
+}
+
 func TestInviteLanding(t *testing.T) {
 	ts := setupTestServer()
 	defer ts.Close()

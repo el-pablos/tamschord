@@ -643,7 +643,7 @@ type invitePageData struct {
 	DeepLink          string
 	IntentURI         template.URL
 	SafeDeepLink      template.URL
-	ServerOrigin      string
+	WebInvite         string
 	CurrentSongTitle  string
 	CurrentSongArtist string
 	MemberCount       int
@@ -799,6 +799,7 @@ var inviteTemplate = template.Must(template.New("invite").Parse(`<!DOCTYPE html>
                 {{end}}
             </div>
             <a id="joinBtn" href="{{.IntentURI}}" class="btn">Join Party in TamsChord</a>
+            {{if .WebInvite}}<a href="{{.WebInvite}}" class="btn">Join in the web player</a>{{end}}
             <p class="footer-note">
                 Didn’t open automatically? Tap the button above.<br>
                 Don't have TamsChord yet? <a href="https://github.com/el-pablos/TamsChord/releases" target="_blank" rel="noopener">Download it here</a>.
@@ -856,7 +857,11 @@ func requestOrigin(r *http.Request) string {
 
 func handleInviteLanding(w http.ResponseWriter, r *http.Request) {
 	code := codes.Normalise(r.PathValue("code"))
-	origin := requestOrigin(r)
+	origin, err := config.InviteBase(requestOrigin(r))
+	if err != nil {
+		http.Error(w, "Party invite configuration invalid", http.StatusServiceUnavailable)
+		return
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 
 	if len(code) != codes.CodeLength {
@@ -881,6 +886,11 @@ func handleInviteLanding(w http.ResponseWriter, r *http.Request) {
 	deepLink := fmt.Sprintf("tamschord://party/%s?server=%s", url.PathEscape(code), url.QueryEscape(origin))
 	intentURI := fmt.Sprintf("intent://party/%s?server=%s#Intent;scheme=tamschord;end", url.PathEscape(code), url.QueryEscape(origin))
 
+	var webInvite string
+	if web := config.WebOrigin(); web != "" && strings.HasPrefix(config.PublicOrigin, "https://") {
+		webInvite = web + "/invite/" + url.PathEscape(code) + "?server=" + url.QueryEscape(origin)
+	}
+
 	currentSongTitle := ""
 	currentSongArtist := ""
 	p.Lock()
@@ -897,7 +907,7 @@ func handleInviteLanding(w http.ResponseWriter, r *http.Request) {
 		DeepLink:          deepLink,
 		IntentURI:         template.URL(intentURI),
 		SafeDeepLink:      template.URL(deepLink),
-		ServerOrigin:      origin,
+		WebInvite:         webInvite,
 		CurrentSongTitle:  currentSongTitle,
 		CurrentSongArtist: currentSongArtist,
 		MemberCount:       memberCount,
