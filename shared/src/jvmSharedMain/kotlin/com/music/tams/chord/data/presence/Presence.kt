@@ -119,7 +119,7 @@ class Presence(
     }
 
     companion object {
-        const val ENDPOINT = "" // Set to your presence server URL, or leave empty to disable
+        const val ENDPOINT = "https://api.tamschord.kushagrasingh.in/api/presence"
         private const val TAG = "Presence"
         private const val DEFAULT_INTERVAL_SEC = 300
         private const val MIN_INTERVAL_SEC = 60

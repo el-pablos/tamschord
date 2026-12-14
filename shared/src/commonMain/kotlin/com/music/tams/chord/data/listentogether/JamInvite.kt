@@ -9,7 +9,7 @@ package com.tams.chord.data.listentogether
  */
 object JamInvite {
 
-    const val ORIGIN = "https://listen-together.example.test"
+    const val ORIGIN = "https://tamschord.kushagrasingh.in"
 
     /** How many characters a party code carries. */
     const val CODE_LENGTH = 6
