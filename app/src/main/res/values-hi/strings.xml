@@ -399,6 +399,10 @@
         <item quantity="other">लॉग कॉपी किया गया · %1$d लाइनें</item>
     </plurals>
     <string name="integrate_spotify_canvas">Spotify Canvas सेट अप करें</string>
+    <string name="lastfm_setup">Last.fm की API कुंजियाँ सेट करें</string>
+    <string name="lastfm_setup_hint">last.fm/api/account/create से अपनी API कुंजी और साझा सीक्रेट दर्ज करें। दोनों में 32 हेक्साडेसिमल अक्षर होते हैं। फिर इस डिवाइस को अनुमति देने के लिए साइन इन करें।</string>
+    <string name="lastfm_reconnect">स्क्रॉबलिंग रुकी हुई है। अपनी कुंजियाँ सेट करें और फिर से कनेक्ट करें। साइन इन सफल होने तक मौजूदा सत्र बना रहेगा।</string>
+    <string name="lastfm_secret_label">साझा सीक्रेट</string>
     <string name="lastfm_login">Last.fm लॉगिन</string>
     <string name="lastfm_login_description">स्क्रॉबलिंग चालू करने के लिए अपने Last.fm खाते से साइन इन करें।</string>
     <string name="lastfm_waiting_for_approval">Last.fm पेज पर TamsChord को अनुमति दें, फिर यहाँ वापस आएँ। बाकी अपने आप हो जाएगा।</string>

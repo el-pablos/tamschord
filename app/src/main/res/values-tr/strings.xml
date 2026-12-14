@@ -426,6 +426,10 @@
         <item quantity="other">Günlük kopyalandı · %1$d satır</item>
     </plurals>
     <string name="integrate_spotify_canvas">Spotify Canvas\'ı kur</string>
+    <string name="lastfm_setup">Last.fm API anahtarlarını ayarla</string>
+    <string name="lastfm_setup_hint">last.fm/api/account/create adresindeki API anahtarını ve paylaşılan gizli anahtarı gir. Her biri 32 onaltılık karakterden oluşur. Ardından bu cihaza izin vermek için oturum aç.</string>
+    <string name="lastfm_reconnect">Dinleme bildirimi duraklatıldı. Anahtarları ayarla ve yeniden bağlan. Başarıyla giriş yapana kadar mevcut oturum korunur.</string>
+    <string name="lastfm_secret_label">Paylaşılan gizli anahtar</string>
     <string name="lastfm_login">Last.fm girişi</string>
     <string name="lastfm_login_description">Scrobbling\'i etkinleştirmek için Last.fm hesabınızla giriş yapın.</string>
     <string name="lastfm_waiting_for_approval">Last.fm sayfasında TamsChord\'a izin verin, ardından buraya dönün. Gerisi kendiliğinden tamamlanır.</string>

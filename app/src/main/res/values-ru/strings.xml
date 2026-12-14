@@ -418,6 +418,10 @@
         <item quantity="many">Журнал скопирован · %1$d строк</item>
     </plurals>
     <string name="integrate_spotify_canvas">Настроить Spotify Canvas</string>
+    <string name="lastfm_setup">Настроить ключи API Last.fm</string>
+    <string name="lastfm_setup_hint">Введите ключ API и общий секрет с last.fm/api/account/create. Каждый состоит из 32 шестнадцатеричных символов. Войдите, чтобы авторизовать устройство.</string>
+    <string name="lastfm_reconnect">Скробблинг приостановлен. Настройте ключи и подключитесь снова. Текущий сеанс сохранится до успешного входа.</string>
+    <string name="lastfm_secret_label">Общий секрет</string>
     <string name="lastfm_login">Вход в Last.fm</string>
     <string name="lastfm_login_description">Войдите в свой аккаунт Last.fm, чтобы включить скробблинг.</string>
     <string name="lastfm_waiting_for_approval">Разрешите доступ TamsChord на странице Last.fm и вернитесь сюда. Остальное произойдёт само.</string>

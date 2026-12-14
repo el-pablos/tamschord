@@ -411,6 +411,10 @@
         <item quantity="other">คัดลอกล็อกแล้ว · %1$d บรรทัด</item>
     </plurals>
     <string name="integrate_spotify_canvas">ตั้งค่า Spotify Canvas</string>
+    <string name="lastfm_setup">ตั้งค่าคีย์ API ของ Last.fm</string>
+    <string name="lastfm_setup_hint">ป้อนคีย์ API และรหัสลับที่ใช้ร่วมกันจาก last.fm/api/account/create แต่ละค่ามีอักขระฐานสิบหก 32 ตัว จากนั้นเข้าสู่ระบบเพื่ออนุญาตอุปกรณ์นี้</string>
+    <string name="lastfm_reconnect">หยุดส่งประวัติการฟังชั่วคราว ตั้งค่าคีย์แล้วเชื่อมต่ออีกครั้ง ระบบจะเก็บเซสชันเดิมไว้จนกว่าจะเข้าสู่ระบบสำเร็จ</string>
+    <string name="lastfm_secret_label">รหัสลับที่ใช้ร่วมกัน</string>
     <string name="lastfm_login">เข้าสู่ระบบ Last.fm</string>
     <string name="lastfm_login_description">ลงชื่อเข้าใช้บัญชี Last.fm ของคุณเพื่อเปิดใช้งานการสโครบเบิล</string>
     <string name="lastfm_waiting_for_approval">อนุญาต TamsChord ในหน้า Last.fm แล้วกลับมาที่นี่ ส่วนที่เหลือจะเสร็จเอง</string>

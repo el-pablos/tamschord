@@ -364,6 +364,10 @@
     <string name="song_count_with_duration">%1$s, %2$s</string>
     <string name="song_count_with_hours_minutes">%1$s, %2$s %3$d דקות</string>
     <string name="integrate_spotify_canvas">הגדר Spotify Canvas</string>
+    <string name="lastfm_setup">הגדרת מפתחות API של Last.fm</string>
+    <string name="lastfm_setup_hint">יש להזין את מפתח ה־API ואת הסוד המשותף מהאתר last.fm/api/account/create. כל אחד מהם מכיל 32 תווים הקסדצימליים. לאחר מכן יש להיכנס לחשבון כדי לאשר את המכשיר.</string>
+    <string name="lastfm_reconnect">דיווח ההאזנות מושהה. יש להגדיר את המפתחות ולהתחבר מחדש. ההפעלה הנוכחית תישמר עד להשלמת הכניסה בהצלחה.</string>
+    <string name="lastfm_secret_label">סוד משותף</string>
     <string name="lastfm_login">התחברות ל-Last.fm</string>
     <string name="lastfm_login_description">היכנס עם חשבון Last.fm שלך כדי להפעיל scrobbling.</string>
     <string name="lastfm_waiting_for_approval">אשרו את TamsChord בדף של Last.fm ואז חזרו לכאן. השאר יקרה אוטומטית.</string>

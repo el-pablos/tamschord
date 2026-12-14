@@ -385,6 +385,10 @@
         <item quantity="other">日志已复制 · %1$d 行</item>
     </plurals>
     <string name="integrate_spotify_canvas">设置 Spotify Canvas</string>
+    <string name="lastfm_setup">设置 Last.fm API 密钥</string>
+    <string name="lastfm_setup_hint">输入从 last.fm/api/account/create 获取的 API 密钥和共享密钥。每项均为 32 位十六进制字符。然后登录以授权此设备。</string>
+    <string name="lastfm_reconnect">已暂停提交播放记录。请设置密钥并重新连接。登录成功前将保留当前会话。</string>
+    <string name="lastfm_secret_label">共享密钥</string>
     <string name="lastfm_login">Last.fm 登录</string>
     <string name="lastfm_login_description">使用你的 Last.fm 账号登录以启用 Scrobbling。</string>
     <string name="lastfm_waiting_for_approval">请在 Last.fm 页面上授权 TamsChord，然后返回此处。其余步骤会自动完成。</string>
