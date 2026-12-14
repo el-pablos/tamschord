@@ -83,9 +83,9 @@ function StartOrJoin({ signedIn }: { signedIn: boolean }) {
   const autoplay = usePlayer((s) => s.autoplay);
   const create = useMutation({ mutationFn: () => createParty({ autoplayEnabled: autoplay }) });
   const update = (change: Partial<typeof settings>) => {
-    const next = { ...settings, ...change };
-    setSettings(next);
-    if (!next.customServer || sanitizeServerUrl(next.customServer)) savePartySettings(next);
+    if (!change.customServer || sanitizeServerUrl(change.customServer)) savePartySettings(change);
+    // Refresh the other field from storage, but keep the draft URL as typed (including a trailing slash).
+    setSettings({ ...partySettings(), ...change });
   };
 
   return (

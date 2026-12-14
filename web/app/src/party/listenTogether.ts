@@ -120,7 +120,7 @@ export function partySettings(): Settings {
 
 export function savePartySettings(change: Partial<Settings>): void {
   const settings = { ...partySettings(), ...change };
-  if (settings.customServer) settings.customServer = requireServer(settings.customServer);
+  if (change.customServer) settings.customServer = requireServer(change.customServer);
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
 }
 
