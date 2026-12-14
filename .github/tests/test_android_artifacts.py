@@ -9,6 +9,24 @@ checks = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'scripts/verif
 
 
 class AndroidGates(unittest.TestCase):
+    def test_jni_checks_each_library_and_rejects_an_incomplete_dex_scan(self):
+        prefix = 'Java_com_tams_chord_playback_'
+        exports = {lib: {prefix + cls + '_probe' for cls in classes} for lib, classes in {
+            'analysis': ['smart_TrackFeatures', 'smart_MelSpectrogram', 'smart_VocalSpectrogram'],
+            'loopmix': ['loopmix_LoopMixRenderer'], 'dsd': ['dsd_DsdBlockDecoder'],
+            'dst': ['dsd_DstDecoder'], 'usb': ['audio_bitperfect_usb_UsbDirectNative'],
+            'exclusive': ['audio_bitperfect_ExclusiveNative'],
+        }.items()}
+        required = set.union(*exports.values())
+        verify = checks['match_bindings']
+        verify(required, exports)
+        with self.assertRaises(SystemExit):
+            verify(required - exports['analysis'], exports)
+        with self.assertRaises(SystemExit):
+            verify(required, {**exports, 'usb': {'wrong_name'}})
+        with self.assertRaises(SystemExit):
+            verify(required, {**exports, 'dsd': exports['dst'], 'dst': exports['dsd']})
+
     def test_public_origin(self):
         origin = checks['production_origin']
         self.assertEqual(origin('https://party.music.org'), 'party.music.org')

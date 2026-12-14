@@ -12,7 +12,14 @@ from zipfile import ZipFile
 
 TOOLS = Path(os.environ['ANDROID_HOME']) / 'build-tools/35.0.0'
 ABIS = {'arm64-v8a', 'armeabi-v7a', 'x86_64'}
-LIBS = {'analysis', 'loopmix', 'dsd', 'dst', 'exclusive', 'usb'}
+BINDINGS = {
+    'analysis': ('smart_TrackFeatures', 'smart_MelSpectrogram', 'smart_VocalSpectrogram'),
+    'loopmix': ('loopmix_LoopMixRenderer',),
+    'dsd': ('dsd_DsdBlockDecoder',),
+    'dst': ('dsd_DstDecoder',),
+    'usb': ('audio_bitperfect_usb_UsbDirectNative',),
+    'exclusive': ('audio_bitperfect_ExclusiveNative',),
+}
 
 
 def require(ok, message):
@@ -20,11 +27,11 @@ def require(ok, message):
         raise SystemExit(message)
 
 
-def native_methods(apk):
+def native_methods(dex):
     # dexdump emits modified UTF-8 for unrelated strings. JNI class/method names here are ASCII.
     result = set()
     cls = method = ''
-    with subprocess.Popen([TOOLS / 'dexdump', apk], stdout=subprocess.PIPE) as proc:
+    with subprocess.Popen([TOOLS / 'dexdump', dex], stdout=subprocess.PIPE) as proc:
         assert proc.stdout is not None
         for line in proc.stdout:
             if b'Class descriptor' in line:
@@ -34,27 +41,47 @@ def native_methods(apk):
             elif b'access' in line and b'NATIVE' in line and cls.startswith('Lcom/tams/chord/playback/'):
                 # These bindings use the JNI short form, without overloads or dynamic registration.
                 symbol = 'Java_' + cls[1:-1].replace('/', '_') + '_' + method
-                require(symbol not in result, f'{apk}: overloaded JNI method {symbol}')
+                require(symbol not in result, f'{dex}: overloaded JNI method {symbol}')
                 result.add(symbol)
-    require(proc.returncode == 0 and result, f'{apk}: unable to enumerate native declarations')
+    require(proc.returncode == 0, f'{dex}: unable to enumerate native declarations')
     return result
 
 
+def match_bindings(required, exports):
+    unmatched = required.copy()
+    for lib, classes in BINDINGS.items():
+        for cls in classes:
+            prefix = f'Java_com_tams_chord_playback_{cls}_'
+            methods = {symbol for symbol in required if symbol.startswith(prefix)}
+            require(methods, f'Missing native declarations: {cls}')
+            missing = methods - exports.get(lib, set())
+            require(not missing, f'{lib}: missing JNI methods {sorted(missing)}')
+            unmatched -= methods
+    require(not unmatched, f'Unmapped JNI methods: {sorted(unmatched)}')
+
+
 def verify_jni(apk, abis):
-    required = native_methods(apk)
     with ZipFile(apk) as z, TemporaryDirectory() as tmp:
+        dexes = [name for name in z.namelist() if re.fullmatch(r'classes\d*\.dex', name)]
+        require('classes.dex' in dexes and len(set(dexes)) == len(dexes), f'{apk}: invalid DEX inventory')
+        required = set()
+        for name in dexes:
+            dex = Path(tmp) / name
+            dex.write_bytes(z.read(name))
+            methods = native_methods(dex)
+            require(not required.intersection(methods), f'{apk}: duplicate JNI declaration in {name}')
+            required.update(methods)
         library = Path(tmp) / 'audio.so'
         actual = {p.split('/')[1] for p in z.namelist() if p.startswith('lib/') and p.endswith('.so')}
         require(actual == abis, f'{apk}: unexpected ABIs {actual}')
         for abi in sorted(abis):
-            exported = set()
-            for name in sorted(LIBS):
+            exported = {}
+            for name in BINDINGS:
                 library.write_bytes(z.read(f'lib/{abi}/libtamschord_{name}.so'))
                 symbols = subprocess.check_output(['nm', '-D', '--defined-only', library], text=True)
-                exported.update(line.split()[-1] for line in symbols.splitlines() if 'Java_' in line)
-            missing = required - exported
-            require(not missing, f'{apk.name}/{abi}: {len(missing)} missing JNI bindings: {sorted(missing)[:3]}')
-            print(f'{apk.name}/{abi}: {len(required)} JNI bindings matched')
+                exported[name] = {line.split()[-1] for line in symbols.splitlines() if 'Java_' in line}
+            match_bindings(required, exported)
+            print(f'{apk.name}/{abi}: {len(dexes)} DEX, {len(required)} JNI bindings matched by library')
 
 
 def metadata(apk, pkg, version, code):
