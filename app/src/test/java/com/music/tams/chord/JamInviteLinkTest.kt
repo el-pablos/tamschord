@@ -19,17 +19,11 @@ import org.junit.Test
 
 class JamInviteLinkTest {
 
-    @org.junit.Before
-    fun setUp() {
-        // Point the invite origin at a known server so parse/url tests are deterministic.
-        JamInviteLink.ORIGIN = "https://listen-together.example.test"
-    }
-
     @Test
     fun `parses and normalizes a public invite`() {
         assertEquals(
             "A1B2C3",
-            JamInviteLink.parse("${JamInviteLink.ORIGIN}/invite/a1b2c3"),
+            JamInviteLink.parse("https://tamschord.kushagrasingh.in/invite/a1b2c3"),
         )
     }
 
@@ -37,25 +31,25 @@ class JamInviteLinkTest {
     fun `accepts query parameters without making them part of the code`() {
         assertEquals(
             "ABC123",
-            JamInviteLink.parse("${JamInviteLink.ORIGIN}/invite/ABC123?from=share"),
+            JamInviteLink.parse("https://tamschord.kushagrasingh.in/invite/ABC123?from=share"),
         )
     }
 
     @Test
     fun `rejects other hosts schemes paths and malformed codes`() {
-        assertNull(JamInviteLink.parse("http://listen-together.example.test/invite/ABC123"))
+        assertNull(JamInviteLink.parse("http://tamschord.kushagrasingh.in/invite/ABC123"))
         assertNull(JamInviteLink.parse("https://example.com/invite/ABC123"))
-        assertNull(JamInviteLink.parse("https://listen-together.example.test/"))
-        assertNull(JamInviteLink.parse("https://listen-together.example.test/download"))
-        assertNull(JamInviteLink.parse("https://listen-together.example.test/invite/ABC123/"))
-        assertNull(JamInviteLink.parse("https://listen-together.example.test/invite/ABC123/extra"))
-        assertNull(JamInviteLink.parse("https://listen-together.example.test/invite/TOO-LONG"))
+        assertNull(JamInviteLink.parse("https://tamschord.kushagrasingh.in/"))
+        assertNull(JamInviteLink.parse("https://tamschord.kushagrasingh.in/download"))
+        assertNull(JamInviteLink.parse("https://tamschord.kushagrasingh.in/invite/ABC123/"))
+        assertNull(JamInviteLink.parse("https://tamschord.kushagrasingh.in/invite/ABC123/extra"))
+        assertNull(JamInviteLink.parse("https://tamschord.kushagrasingh.in/invite/TOO-LONG"))
     }
 
     @Test
     fun `builds the canonical share URL`() {
         assertEquals(
-            "${JamInviteLink.ORIGIN}/invite/ABC123",
+            "https://tamschord.kushagrasingh.in/invite/ABC123",
             JamInviteLink.url("abc123"),
         )
     }
@@ -71,11 +65,11 @@ class JamInviteLinkTest {
             JamInviteLink.url("abc123", "https://my-party.onrender.com/"),
         )
         assertEquals(
-            "${JamInviteLink.ORIGIN}/invite/ABC123",
+            "https://tamschord.kushagrasingh.in/invite/ABC123",
             JamInviteLink.url("abc123", ""),
         )
         assertEquals(
-            "${JamInviteLink.ORIGIN}/invite/ABC123",
+            "https://tamschord.kushagrasingh.in/invite/ABC123",
             JamInviteLink.url("abc123", null),
         )
     }
@@ -108,7 +102,7 @@ class JamInviteLinkTest {
 
     @Test
     fun `parses web invite with server parameter`() {
-        val invite = JamInviteLink.parseInvite("https://listen-together.example.test/invite/ABC123?server=https%3A%2F%2Fcustom.example.com")
+        val invite = JamInviteLink.parseInvite("https://tamschord.kushagrasingh.in/invite/ABC123?server=https%3A%2F%2Fcustom.example.com")
         assertEquals("ABC123", invite?.code)
         assertEquals("https://custom.example.com", invite?.serverUrl)
     }
@@ -141,7 +135,7 @@ class JamInviteLinkTest {
         } else {
             JamInviteLink.url(code, activePartyHost)
         }
-        assertEquals("${JamInviteLink.ORIGIN}/invite/JAM001", link)
+        assertEquals("https://tamschord.kushagrasingh.in/invite/JAM001", link)
     }
 
     @Test
@@ -154,7 +148,7 @@ class JamInviteLinkTest {
             JamInviteLink.url(code, customHost)
         }
         assertEquals("https://custom.jam.example.com/invite/JAM002", link)
-        assertNotEquals("${JamInviteLink.ORIGIN}/invite/JAM002", link)
+        assertNotEquals("https://tamschord.kushagrasingh.in/invite/JAM002", link)
     }
 
     @Test
@@ -171,7 +165,7 @@ class JamInviteLinkTest {
 
     @Test
     fun `invariant 4 explicit invite target ignores idle fallback`() {
-        val explicitInvite = "${JamInviteLink.ORIGIN}/invite/JAM004?server=https%3A%2F%2Ftarget.party.com"
+        val explicitInvite = "https://tamschord.kushagrasingh.in/invite/JAM004?server=https%3A%2F%2Ftarget.party.com"
         val parsed = JamInviteLink.parseInvite(explicitInvite)
         assertEquals("JAM004", parsed?.code)
         assertEquals("https://target.party.com", parsed?.serverUrl)
