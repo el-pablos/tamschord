@@ -3,8 +3,8 @@
   "private": true,
   "version": "1.10.0",
   "description": "TamsChord for Windows, macOS and Linux",
-  "author": "Kushagra Singh",
-  "homepage": "https://github.com/el-pablos/TamsChord",
+  "author": "Tamas",
+  "homepage": "https://tamschord.in",
   "main": "out/main.cjs",
   "scripts": {
     "build": "node scripts/build.mjs",

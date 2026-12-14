@@ -30,7 +30,7 @@ import {
 // ---- Auth service ----------------------------------------------------------------
 
 /**
- * The service that issues addon tokens (bitchordAddonAuth). Set at build time
+ * The service that issues addon tokens (tamschordAddonAuth). Set at build time
  * from TAMSCHORD_ADDON_AUTH_URL (web/app/.env.local, or the CI secret), so the
  * address isn't in the source; the same variable at run time overrides it for
  * a staging deployment. Empty: addon auth isn't configured in this build.
@@ -38,10 +38,10 @@ import {
 declare const __ADDON_AUTH_URL__: string;
 const AUTH_URL = (process.env.TAMSCHORD_ADDON_AUTH_URL || __ADDON_AUTH_URL__).trim().replace(/\/+$/, '');
 
-const TOKEN_HEADER = 'X-BitChord-Token';
-const PROOF_HEADER = 'X-BitChord-Proof';
-const PROOF_CONTEXT = 'bitchord-addon-proof/v1';
-const DESKTOP_CONTEXT = 'bitchord-desktop-attest/v1';
+const TOKEN_HEADER = 'X-TamsChord-Token';
+const PROOF_HEADER = 'X-TamsChord-Proof';
+const PROOF_CONTEXT = 'tamschord-addon-proof/v1';
+const DESKTOP_CONTEXT = 'tamschord-desktop-attest/v1';
 
 /** Refreshed this long before expiry, so a request never carries a token about to lapse. */
 const REFRESH_BEFORE_MS = 5 * 60_000;
@@ -369,7 +369,7 @@ async function addonFetch(params: AddonFetchParams): Promise<AddonFetchResult> {
       throw new AddonError(timedOut ? 'The addon didn’t answer in time' : `Couldn’t reach the addon: ${String(error)}`, 'network');
     }
     const challenge = response.status === 401 ? response.headers.get('www-authenticate') : null;
-    if (challenge && /^\s*BitChord/i.test(challenge)) {
+    if (challenge && /^\s*TamsChord/i.test(challenge)) {
       const code = /error="([^"]*)"/.exec(challenge)?.[1] ?? null;
       await response.body?.cancel().catch(() => {});
       if (authRetries >= 2) throw new AddonError(rejectionMessage(code), 'unauthenticated');

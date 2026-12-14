@@ -20,8 +20,8 @@ export interface AddonConfig {
   /** The manifest's `quality` choices as it last said, and the user's pick (null: the first). */
   qualityOptions: AddonQualityOption[];
   pickedQuality: string | null;
-  /** The manifest's `bitchordAuth` as it last said; null until read, false for an outdated addon. */
-  bitchordAuth: boolean | null;
+  /** The manifest's `tamschordAuth` as it last said; null until read, false for an outdated addon. */
+  tamschordAuth: boolean | null;
 }
 
 export type AddonHealth =
@@ -156,7 +156,7 @@ export function ensureAddonsLoaded(): Promise<void> {
                 enabled: s.enabled !== false,
                 qualityOptions: Array.isArray(s.qualityOptions) ? s.qualityOptions : [],
                 pickedQuality: s.pickedQuality ?? null,
-                bitchordAuth: s.bitchordAuth ?? null,
+                tamschordAuth: s.tamschordAuth ?? null,
               },
             ]
           : [];
@@ -217,9 +217,9 @@ export function recordPolicy(id: string, manifest: AddonManifest | null): void {
   const current = addonById(id);
   if (!current) return;
   const options = manifest ? qualityOptions(manifest) : current.qualityOptions;
-  const auth = manifest ? manifest.requiresBitChordAuth : false;
-  if (current.bitchordAuth === auth && JSON.stringify(current.qualityOptions) === JSON.stringify(options)) return;
-  addonsEditor.update({ ...current, qualityOptions: options, bitchordAuth: auth });
+  const auth = manifest ? manifest.requiresTamsChordAuth : false;
+  if (current.tamschordAuth === auth && JSON.stringify(current.qualityOptions) === JSON.stringify(options)) return;
+  addonsEditor.update({ ...current, qualityOptions: options, tamschordAuth: auth });
 }
 
 // ── Adding: what is at a URL ──────────────────────────────────────────────────
@@ -250,7 +250,7 @@ export async function identifyAddon(raw: string, existing?: AddonConfig): Promis
       qualityOptions: options,
       // The address may now name a different addon, whose list this pick was never on.
       pickedQuality: options.some((o) => o.value === existing?.pickedQuality) ? existing!.pickedQuality : null,
-      bitchordAuth: manifest.requiresBitChordAuth,
+      tamschordAuth: manifest.requiresTamsChordAuth,
     };
   };
 
@@ -273,7 +273,7 @@ export async function identifyAddon(raw: string, existing?: AddonConfig): Promis
   try {
     await probe.probeSearch();
     trackLog.d(`addons: ${redact(base)} has no manifest, but /search answered`);
-    return { ...fromManifest({ id: base, name: '', version: '', resources: ['search', 'stream'], settings: [], downloadsAllowed: true, requiresBitChordAuth: false }), bitchordAuth: false };
+    return { ...fromManifest({ id: base, name: '', version: '', resources: ['search', 'stream'], settings: [], downloadsAllowed: true, requiresTamsChordAuth: false }), tamschordAuth: false };
   } catch {
     // The manifest's failure says more than the probe's.
   }
@@ -310,7 +310,7 @@ export async function checkHealth(source: AddonConfig): Promise<AddonHealth> {
   try {
     const manifest = await client.manifest();
     recordPolicy(source.id, manifest);
-    if (manifest.requiresBitChordAuth) {
+    if (manifest.requiresTamsChordAuth) {
       try {
         await client.checkAuth();
       } catch (error) {

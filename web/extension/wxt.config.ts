@@ -58,7 +58,7 @@ export default defineConfig({
       ? {
           browser_specific_settings: {
             gecko: {
-              id: 'extension@tamschord.local',
+              id: 'extension@tamschord.kushagrasingh.in',
               strict_min_version: '128.0',
               data_collection_permissions: { required: ['none'] },
             },

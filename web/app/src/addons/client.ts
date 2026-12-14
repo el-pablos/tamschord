@@ -151,7 +151,7 @@ export class AddonClient {
       }
       if (!manifest.id) throw new AddonRejected('That URL answered, but not with an addon manifest');
       if (!isPlayable(manifest)) throw new AddonRejected(`This addon declares ${manifest.resources.join(', ')}; TamsChord needs search`);
-      if (manifest.requiresBitChordAuth) this.authRequired = true;
+      if (manifest.requiresTamsChordAuth) this.authRequired = true;
       return manifest;
     });
   }

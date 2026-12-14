@@ -1,10 +1,10 @@
 /**
- * Party invites (JamInviteLink.kt): `https://your-party-server.example.com/invite/<CODE>`,
+ * Party invites (JamInviteLink.kt): `https://tamschord.kushagrasingh.in/invite/<CODE>`,
  * optionally `?server=<custom server>`, and `tamschord://party/<CODE>`. On the
  * web the first is a route of this app (`/invite/:code`).
  */
 
-export const INVITE_ORIGIN = 'https://your-party-server.example.com';
+export const INVITE_ORIGIN = 'https://tamschord.kushagrasingh.in';
 export const CODE_LENGTH = 6;
 
 /** Letters and digits only, upper case; null unless it's six of them. */

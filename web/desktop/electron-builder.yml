@@ -3,7 +3,7 @@
 # .github/workflows/desktop.yml, one runner per OS.
 appId: in.tamschord.desktop
 productName: TamsChord
-copyright: Copyright © Kushagra Singh
+copyright: Copyright © Tamas
 directories:
   output: release
   buildResources: build
@@ -44,7 +44,7 @@ linux:
   # The package name (@tamschord/desktop) can't name a file; Linux programs are lowercase.
   executableName: tamschord
   category: AudioVideo;Audio;Player
-  maintainer: Kushagra Singh
+  maintainer: Tamas
   synopsis: Music player for YouTube Music
   target:
     - target: AppImage

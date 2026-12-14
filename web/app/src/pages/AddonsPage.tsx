@@ -140,12 +140,12 @@ function AddonRow({ source, first, last }: { source: AddonConfig; first: boolean
           <span className="truncate">{addonName(source)}</span>
           <span className={`${settingsUi.rowDetail} truncate`}>{host}</span>
           <span className={`${settingsUi.rowDetail} ${line.tone}`}>{line.text}</span>
-          {source.bitchordAuth === false && (
+          {source.tamschordAuth === false && (
             <button className={`${settingsUi.rowDetail} w-fit text-start underline-offset-2 hover:underline`} onClick={() => setExplainOutdated(true)}>
               Outdated addon
             </button>
           )}
-          {source.bitchordAuth === true && <span className={settingsUi.rowDetail}>Asks for TamsChord verification</span>}
+          {source.tamschordAuth === true && <span className={settingsUi.rowDetail}>Asks for TamsChord verification</span>}
         </div>
       </div>
       <div className="flex flex-none items-center gap-1.5">
