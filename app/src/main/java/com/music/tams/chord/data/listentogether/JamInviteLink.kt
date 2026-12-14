@@ -69,7 +69,7 @@ object JamInviteLink {
         }
 
         val code = JamInvite.parse(value, origin) ?: return null
-        return ParsedJamInvite(code, server)
+        return ParsedJamInvite(code, server ?: origin)
     }
 
     fun url(code: String, customServer: String? = null, origin: String = ListenTogether.defaultServer): String {

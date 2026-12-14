@@ -120,6 +120,14 @@ class JamInviteLinkTest {
     }
 
     @Test
+    fun `a default web link keeps its origin when the recipient uses another server`() {
+        val invite = requireNotNull(JamInviteLink.parseInvite("$origin/invite/ABC123", origin))
+        val custom = "https://custom.example.org/live"
+        assertEquals(origin, invite.serverUrl)
+        assertEquals(origin, ListenTogether.resolveSwitchTarget(invite.serverUrl, custom, custom))
+    }
+
+    @Test
     fun `parses web invite with server parameter`() {
         val invite = JamInviteLink.parseInvite("$origin/invite/ABC123?server=https%3A%2F%2Fcustom.example.com", origin)
         assertEquals("ABC123", invite?.code)

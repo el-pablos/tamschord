@@ -268,7 +268,7 @@ fun ListenTogetherScreen(
     }
 
     pendingServerSwitchInvite?.let { (codeToJoin, serverToSet) ->
-        val isSwitchToOfficial = serverToSet.isBlank()
+        val isSwitchToOfficial = serverToSet.isBlank() || serverToSet == ListenTogether.defaultServer
         AlertDialog(
             onDismissRequest = {
                 pendingServerSwitchInvite = null
@@ -309,7 +309,7 @@ fun ListenTogetherScreen(
                         // Same next step as any other invite: the confirm
                         // sheet, not an immediate join. This dialog is only
                         // consent to talk to a different server at all.
-                        openPartyPreview(toJoin, toSet.ifBlank { null })
+                        openPartyPreview(toJoin, toSet.ifBlank { ListenTogether.defaultServer })
                         onInviteHandled()
                     },
                 ) {

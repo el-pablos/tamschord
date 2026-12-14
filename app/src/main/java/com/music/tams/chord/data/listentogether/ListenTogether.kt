@@ -913,7 +913,7 @@ object ListenTogether {
         val membership = post(
             "$serverBase/api/parties/$cleaned/join",
             JoinRequest(who.userId, who.deviceId, who.name, who.avatar),
-            storedTokenFor(cleaned),
+            storedTokenFor(cleaned, serverBase),
         )
 
         withContext(NonCancellable) {
@@ -1018,7 +1018,7 @@ object ListenTogether {
                 post(
                     "$targetBase/api/parties/$cleanedTargetCode/join",
                     JoinRequest(who.userId, who.deviceId, who.name, who.avatar),
-                    storedTokenFor(cleanedTargetCode),
+                    storedTokenFor(cleanedTargetCode, targetBase),
                 )
             }
 
@@ -1050,7 +1050,7 @@ object ListenTogether {
                 activePartyServerBase = targetBase
 
                 // Commit new server URL setting
-                setCustomServerUrl(normTarget)
+                setCustomServerUrl(if (targetBase == defaultServer) "" else normTarget)
 
                 // Commit new party session
                 token = membership.token
@@ -1699,8 +1699,8 @@ object ListenTogether {
      * on screen. Rejoining is authenticated with it: the server no longer hands
      * a membership to whoever presents its device id.
      */
-    private fun storedTokenFor(code: String): String? {
-        if (prefs.getString(KEY_CODE, null) != code) return null
+    private fun storedTokenFor(code: String, serverBase: String): String? {
+        if (serverBase != activePartyServerBase || prefs.getString(KEY_CODE, null) != code) return null
         // The live membership's token first. Where the Keystore is unusable
         // the token is deliberately never persisted, so reading storage alone
         // would rejoin the party this device is in with no credential and be
