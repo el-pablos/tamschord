@@ -1,10 +1,4 @@
-import { publicOrigin } from '../scripts/origins';
-
-/** Only local development can default to the Vite server. */
-export function siteOrigins(raw: string | undefined, local: boolean): string[] {
-  if (local && !raw) return ['http://localhost:5173'];
-  return (raw ?? '').split(',').map((origin) => publicOrigin(origin, 'TAMSCHORD_SITE_ORIGINS'));
-}
+export { siteOrigins } from '../scripts/origins';
 
 /**
  * Match patterns can't carry a port, so `http://localhost:5173` becomes

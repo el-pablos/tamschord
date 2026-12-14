@@ -1,13 +1,15 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Check, Copy, Crown, LogOut, UserMinus } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useParams } from 'react-router';
 import { PageHeader } from '@/components/PageHeader';
 import { useSignedIn } from '@/data/music/queries';
-import { cleanCode, inviteUrl } from '@/party/invite';
+import { config } from '@/config';
+import { cleanCode, inviteUrl, parseInvite, sanitizeServerUrl, webInviteUrl } from '@/party/invite';
 import {
   controlsLocked,
   createParty,
+  idleServer,
   joinParty,
   leaveParty,
   messageOf,
@@ -38,9 +40,9 @@ const inviteCode = 'type-[700_40px/48px] tracking-[0.18em]';
  */
 export default function ListenTogetherPage() {
   const params = useParams();
-  const [search] = useSearchParams();
-  const inviteCode = params.code ? cleanCode(params.code) : null;
-  const inviteServer = search.get('server');
+  const { pathname, search, hash } = useLocation();
+  const invitation = params.code ? parseInvite(`${WEB_ORIGIN}${pathname}${search}${hash}`) : null;
+  const server = invitation?.serverUrl ?? idleServer();
   const state = useParty();
   const signedIn = useSignedIn();
 
@@ -50,8 +52,10 @@ export default function ListenTogetherPage() {
       <div className={settingsUi.body}>
         {state.code ? (
           <InParty />
-        ) : inviteCode ? (
-          <InviteCard code={inviteCode} server={inviteServer} signedIn={signedIn} />
+        ) : invitation && server ? (
+          <InviteCard key={`${server}/${invitation.code}`} code={invitation.code} server={server} signedIn={signedIn} />
+        ) : params.code ? (
+          <p role="alert" className={error}>Invalid party invitation or missing HTTPS party server.</p>
         ) : (
           <StartOrJoin signedIn={signedIn} />
         )}
@@ -74,11 +78,14 @@ function StartOrJoin({ signedIn }: { signedIn: boolean }) {
   const navigate = useNavigate();
   const [code, setCode] = useState('');
   const [settings, setSettings] = useState(partySettings);
+  const invalid = !!settings.customServer && !sanitizeServerUrl(settings.customServer);
+  const unavailable = invalid || (!settings.customServer && !config.partyServerUrl);
   const autoplay = usePlayer((s) => s.autoplay);
   const create = useMutation({ mutationFn: () => createParty({ autoplayEnabled: autoplay }) });
   const update = (change: Partial<typeof settings>) => {
-    savePartySettings(change);
-    setSettings(partySettings());
+    const next = { ...settings, ...change };
+    setSettings(next);
+    if (!next.customServer || sanitizeServerUrl(next.customServer)) savePartySettings(next);
   };
 
   return (
@@ -93,7 +100,7 @@ function StartOrJoin({ signedIn }: { signedIn: boolean }) {
             <span>Start a Party</span>
             <span className={settingsUi.rowDetail}>Whatever you’re playing comes with you.</span>
           </span>
-          <button className={primary} disabled={!signedIn || create.isPending} onClick={() => create.mutate()}>
+          <button className={primary} disabled={unavailable || !signedIn || create.isPending} onClick={() => create.mutate()}>
             {create.isPending ? 'Starting…' : 'Start'}
           </button>
         </div>
@@ -102,7 +109,7 @@ function StartOrJoin({ signedIn }: { signedIn: boolean }) {
           onSubmit={(e) => {
             e.preventDefault();
             const cleaned = cleanCode(code);
-            if (cleaned) navigate(`/invite/${cleaned}`);
+            if (cleaned && !unavailable) navigate(`/invite/${cleaned}`);
           }}
         >
           <span>Join with a Code</span>
@@ -115,7 +122,7 @@ function StartOrJoin({ signedIn }: { signedIn: boolean }) {
               aria-label="Party code"
               onChange={(e) => setCode(e.currentTarget.value.toUpperCase())}
             />
-            <button className={primary} type="submit" disabled={!cleanCode(code)}>
+            <button className={primary} type="submit" disabled={unavailable || !cleanCode(code)}>
               Join
             </button>
           </span>
@@ -138,21 +145,44 @@ function StartOrJoin({ signedIn }: { signedIn: boolean }) {
           <span>Party server</span>
           <input
             className={settingsUi.input}
-            placeholder="TamsChord’s server"
+            placeholder={config.partyServerUrl || 'https://…'}
+            aria-invalid={invalid}
             value={settings.customServer}
             onChange={(e) => update({ customServer: e.currentTarget.value })}
           />
         </label>
       </section>
-      <p className={settingsUi.footer}>Leave the server empty to use TamsChord’s. Anyone joining your party uses the server it’s on.</p>
+      {invalid ? (
+        <p role="alert" className={error}>Use an HTTPS server without user info, a query or a fragment.</p>
+      ) : (
+        <p className={settingsUi.footer}>
+          {config.partyServerUrl ? 'Leave empty to use the default server.' : 'Set an HTTPS server to start or join by code.'}
+          {' '}Anyone joining your party uses the server it’s on.
+        </p>
+      )}
     </>
   );
 }
 
 /** An invite: who's in it, then a tap to join (the tap also lets the browser start audio). */
-function InviteCard({ code, server, signedIn }: { code: string; server: string | null; signedIn: boolean }) {
-  const preview = useQuery({ queryKey: ['party', 'preview', code, server], queryFn: () => previewParty(code, server), retry: false });
+function InviteCard({ code, server, signedIn }: { code: string; server: string; signedIn: boolean }) {
+  const [confirmed, setConfirmed] = useState(false);
+  const allowed = confirmed || server === idleServer();
+  const preview = useQuery({
+    enabled: allowed,
+    queryKey: ['party', 'preview', code, server],
+    queryFn: () => previewParty(code, server),
+    retry: false,
+  });
   const join = useMutation({ mutationFn: () => joinParty(code, server) });
+  if (!allowed) return (
+    <div className={invite}>
+      <p className={inviteCode}>{code}</p>
+      <p className="max-w-full break-all">This invite uses a different server: {server}</p>
+      <p className={settingsUi.footer}>Preview only if you trust this server. Joining is a separate step.</p>
+      <button className={primary} onClick={() => setConfirmed(true)}>Preview Party</button>
+    </div>
+  );
   const data = preview.data;
   return (
     <div className={invite}>
@@ -175,7 +205,7 @@ function InviteCard({ code, server, signedIn }: { code: string; server: string |
       {!signedIn && <SignInFirst />}
       <button
         className="mt-1.5 flex-none rounded-pill bg-key-bg px-7 py-2.5 type-title-3-emphasized text-white disabled:opacity-45"
-        disabled={!signedIn || join.isPending || data?.isFull || preview.isError}
+        disabled={!signedIn || preview.isPending || join.isPending || data?.isFull || preview.isError}
         onClick={() => join.mutate()}
       >
         {data?.isFull ? 'This party is full' : join.isPending ? 'Joining…' : 'Tap to Join'}
@@ -196,13 +226,16 @@ function Avatar({ name, url, large = false }: { name: string; url: string | null
 function InParty() {
   const state = useParty();
   const navigate = useNavigate();
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState('');
   const isHost = state.you?.isHost === true;
   const locked = controlsLocked(state);
-  const link = inviteUrl(state.code!, partyServer());
+  const links = [
+    ['Copy Web Invite', webInviteUrl(state.code!, partyServer())],
+    ['Copy Invite Link', inviteUrl(state.code!, partyServer())],
+  ] as const;
   useEffect(() => {
     if (!copied) return;
-    const t = setTimeout(() => setCopied(false), 1500);
+    const t = setTimeout(() => setCopied(''), 1500);
     return () => clearTimeout(t);
   }, [copied]);
 
@@ -220,14 +253,17 @@ function InParty() {
       <div className={invite}>
         <p className={inviteCode}>{state.code}</p>
         <p className={settingsUi.footer}>{status}</p>
-        <button
-          className="inline-flex items-center gap-1.5 rounded-pill bg-quaternary px-3.5 py-1.5 type-callout-emphasized"
-          onClick={() => void navigator.clipboard.writeText(link).then(() => setCopied(true))}
-          title={link}
-        >
-          {copied ? <Check size={15} /> : <Copy size={15} />}
-          {copied ? 'Copied' : 'Copy Invite Link'}
-        </button>
+        {links.map(([label, link]) => link && (
+          <button
+            key={label}
+            className="inline-flex items-center gap-1.5 rounded-pill bg-quaternary px-3.5 py-1.5 type-callout-emphasized"
+            onClick={() => void navigator.clipboard.writeText(link).then(() => setCopied(link))}
+            title={link}
+          >
+            {copied === link ? <Check size={15} /> : <Copy size={15} />}
+            {copied === link ? 'Copied' : label}
+          </button>
+        ))}
       </div>
 
       <h2 className={settingsUi.sectionHeader}>

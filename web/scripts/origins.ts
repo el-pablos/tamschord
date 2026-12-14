@@ -9,3 +9,9 @@ export function publicOrigin(value: string | undefined, setting: string): string
   }
   return origin;
 }
+
+/** Only local development can default to the Vite server. */
+export function siteOrigins(raw: string | undefined, local: boolean): string[] {
+  if (local && !raw) return ['http://localhost:5173'];
+  return (raw ?? '').split(',').map((origin) => publicOrigin(origin, 'TAMSCHORD_SITE_ORIGINS'));
+}

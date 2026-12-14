@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ServerClock } from './clock';
-import { cleanCode, inviteUrl, parseInvite } from './invite';
+import { cleanCode, inviteUrl, parseInvite, sanitizeServerUrl, webInviteUrl } from './invite';
 import { EMPTY_PLAYBACK, type PartyMember, type PartyQueue, type PartyTrack } from './models';
 import { autoplaySupplierId, detectSingleMove, partyQueueIndexOf, partyUpcomingAfter } from './queueReading';
 
@@ -138,5 +138,31 @@ describe('invites', () => {
 
   it('shares the active server even when it differs from settings', () => {
     expect(inviteUrl('AB12CD', 'https://jam.example.com/')).toBe('https://jam.example.com/invite/AB12CD');
+  });
+
+  it('shares a web link on the approved site with the active server, including its path', () => {
+    const link = webInviteUrl('abc123', 'https://JAM.example.com:8443/room-1/v2/');
+    const approved = process.env.TAMSCHORD_SITE_ORIGINS?.split(',')[0] || 'http://localhost:5173';
+    expect(link).toBe(`${new URL(approved).origin}/invite/ABC123?server=https%3A%2F%2Fjam.example.com%3A8443%2Froom-1%2Fv2`);
+    expect(parseInvite(link)).toEqual({ code: 'ABC123', serverUrl: 'https://jam.example.com:8443/room-1/v2' });
+    expect(webInviteUrl('ABC123', null)).toBe('');
+    expect(webInviteUrl('ABC123?x', 'https://jam.example.com')).toBe('');
+    expect(inviteUrl('ABC123?x', 'https://jam.example.com')).toBe('');
+  });
+
+  it('rejects unsafe custom bases instead of copying or silently replacing them', () => {
+    for (const bad of ['http://jam.test', 'ftp://jam.test', 'javascript:alert(1)', '//jam.test', 'https:///jam.test',
+      'https://user@jam.test', 'https://user:pass@jam.test', 'https://@jam.test', 'https://jam.test?',
+      'https://jam.test?k=x', 'https://jam.test#x', 'https://jam.test#', 'jam.test/a/../b', 'jam.test/a/./b',
+      'jam.test/a%2fb', 'jam.test/%2e%2e', 'jam.test/a\\b', 'https://jam.\ntest', 'https://jam.test//path']) {
+      expect(sanitizeServerUrl(bad), bad).toBeNull();
+      expect(inviteUrl('ABC123', bad), bad).toBe('');
+      expect(webInviteUrl('ABC123', bad), bad).toBe('');
+      expect(parseInvite(`https://music.test/invite/ABC123?server=${encodeURIComponent(bad)}`), bad).toBeNull();
+    }
+    expect(parseInvite('https://music.test/invite/ABC123?server=')).toBeNull();
+    expect(parseInvite('https://music.test/invite/ABC123?server=jam.test')).toBeNull();
+    expect(parseInvite('https://music.test/invite/ABC123?server=https://jam.test#frag')).toBeNull();
+    expect(parseInvite('https://music.test/invite/ABC123?server=a.test&server=b.test')).toBeNull();
   });
 });

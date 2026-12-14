@@ -3,7 +3,7 @@ import { fileURLToPath, URL } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv } from 'vite';
-import { publicOrigin } from '../scripts/origins.ts';
+import { publicOrigin, siteOrigins } from '../scripts/origins.ts';
 
 // The development extension's id, pinned by its manifest `key`
 // (web/extension/dev-key/). Read at build time so the page can message it.
@@ -16,15 +16,17 @@ function devExtensionId(): string {
 }
 
 export default defineConfig(({ command, mode }) => {
+  const local = command !== 'build' || process.env.TAMSCHORD_LOCAL_BUILD === '1';
   if (command === 'build') {
     const env = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), 'VITE_PARTY_SERVER_URL');
-    if (env.VITE_PARTY_SERVER_URL || process.env.TAMSCHORD_LOCAL_BUILD !== '1') {
+    if (env.VITE_PARTY_SERVER_URL || !local) {
       publicOrigin(env.VITE_PARTY_SERVER_URL, 'VITE_PARTY_SERVER_URL');
     }
   }
   return {
     plugins: [react(), tailwindcss()],
     define: {
+      WEB_ORIGIN: JSON.stringify(siteOrigins(process.env.TAMSCHORD_SITE_ORIGINS, local)[0]),
       DEV_EXTENSION_ID: JSON.stringify(devExtensionId()),
     },
     resolve: {
