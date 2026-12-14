@@ -256,7 +256,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
                     android:scheme="https"
-                    android:host="${listenTogetherHost}"
+                    android:host="tamschord.kushagrasingh.in"
                     android:pathPattern="/invite/......" />
             </intent-filter>
 
