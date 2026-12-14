@@ -11,6 +11,8 @@ permissions:
 jobs:
   build-prod-release:
     runs-on: ubuntu-latest
+    env:
+      LISTEN_TOGETHER_SERVER: ${{ vars.VITE_PARTY_SERVER_URL || 'https://tamschord-party.213-163-194-64.sslip.io' }}
 
     steps:
     - name: Checkout Repository
@@ -32,11 +34,15 @@ jobs:
         packages: 'platforms;android-36 platforms;android-37.0 build-tools;35.0.0 ndk;27.0.12077973 cmake;3.22.1'
 
     - name: Test release signing setup
-      run: python3 .github/tests/test_release_signing.py
+      run: python3 -B -m unittest discover -s .github/tests -v
 
     - name: Run production unit tests
       id: unit-tests
-      run: ./gradlew testProdReleaseUnitTest :shared:jvmTest :sharedUi:jvmTest --no-parallel --max-workers=2
+      env:
+        LIVE_TESTS: '1'
+      run: |
+        ./gradlew testProdReleaseUnitTest :shared:jvmTest :sharedUi:jvmTest --no-parallel --max-workers=2 --continue --rerun-tasks
+        python3 .github/scripts/verify_android_artifacts.py --tests
 
     - name: Upload unit test results
       if: ${{ !cancelled() && (steps.unit-tests.outcome == 'success' || steps.unit-tests.outcome == 'failure') }}
@@ -59,7 +65,6 @@ jobs:
     - name: Build Signed Prod Release APK
       env:
         ADDON_AUTH_SERVER: ${{ vars.TAMSCHORD_ADDON_AUTH_URL }}
-        LISTEN_TOGETHER_SERVER: ${{ vars.VITE_PARTY_SERVER_URL || 'https://tamschord-party.213-163-194-64.sslip.io' }}
       run: ./gradlew assembleProdRelease
 
     - name: Verify release signatures before upload
@@ -75,6 +80,9 @@ jobs:
             [[ "$actual" == "$expected" ]] || { echo "Unexpected signer: $apk"; exit 1; }
           done
         done
+
+    - name: Verify package versions, links, companion APK and JNI exports
+      run: python3 .github/scripts/verify_android_artifacts.py
 
     - name: Upload APK Artifact
       uses: actions/upload-artifact@v4
