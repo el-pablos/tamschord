@@ -91,17 +91,14 @@ fun PlaybackHapticsEffect(np: NowPlaying) {
         val previousPlaying = lastPlaying
         lastMediaId = np.mediaId
         lastPlaying = np.playing
-        if (!np.hapticFeedback ||
-            previousMediaId == null ||
-            previousPlaying == null ||
-            ambient.active
-        ) {
-            return@LaunchedEffect
-        }
-        // A new track arriving can flip playing as it loads; that is not a
-        // pause or resume anyone made.
-        if (previousMediaId == np.mediaId && previousPlaying != np.playing) {
+        if (shouldBuzz(previousMediaId, previousPlaying, np.mediaId, np.playing, np.hapticFeedback, ambient.active)) {
             if (np.playing) haptics.resume() else haptics.pause()
         }
     }
 }
+
+internal fun shouldBuzz(
+    previousId: String?, previousPlaying: Boolean?, mediaId: String, playing: Boolean,
+    enabled: Boolean, ambient: Boolean,
+): Boolean = enabled && !ambient && mediaId.isNotBlank() && previousId == mediaId &&
+    previousPlaying != null && previousPlaying != playing
