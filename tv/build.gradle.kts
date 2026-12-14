@@ -227,6 +227,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     packaging {
+        // Some AARs include x86, but the audio stack only supports ARM and x86_64.
+        jniLibs.excludes += "**/x86/*.so"
         resources {
             // SMBJ's BouncyCastle and jspecify both ship this descriptor.
             excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
