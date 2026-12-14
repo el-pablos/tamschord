@@ -219,7 +219,7 @@ fun AccountAndScrobblingScreen(
                     subtitle = if (!keysReady) {
                         stringResource(if (lastfmSessionKey.isBlank()) R.string.lastfm_setup else R.string.lastfm_reconnect)
                     } else if (lastfmSessionKey.isNotBlank()) {
-                        stringResource(R.string.signed_in_as, lastfmUsername)
+                        stringResource(R.string.signed_in_as, lastfmUsername) + " · " + stringResource(R.string.lastfm_setup)
                     } else {
                         stringResource(R.string.tap_to_sign_in)
                     },
@@ -235,18 +235,23 @@ fun AccountAndScrobblingScreen(
                             },
                         )
                     },
-                    onClick = {
-                        if (keysReady && lastfmSessionKey.isNotBlank()) {
+                    onClick = onOpenLastfmLogin,
+                )
+                if (lastfmSessionKey.isNotBlank()) {
+                    RowDivider()
+                    SettingsRow(
+                        icon = SfIcons.History,
+                        title = "Last.fm · ${stringResource(R.string.sign_out)}",
+                        onClick = {
+                            AppSettings.setLastfmEnabled(false)
                             AppSettings.setLastfmSessionKey("")
                             AppSettings.setLastfmUsername("")
-                            AppSettings.setLastfmEnabled(false)
                             AppSettings.setLastfmScrobbleEnabled(false)
                             AppSettings.setLastfmNowPlaying(false)
-                        } else {
-                            onOpenLastfmLogin()
-                        }
-                    },
-                )
+                            com.tams.chord.data.scrobbling.LastFM.sessionKey = null
+                        },
+                    )
+                }
                 if (keysReady && lastfmEnabled && lastfmSessionKey.isNotBlank()) {
                     RowDivider()
                     SettingsRow(

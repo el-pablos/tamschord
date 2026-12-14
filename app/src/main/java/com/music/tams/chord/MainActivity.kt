@@ -6041,45 +6041,7 @@ private fun TamsChordApp(
         }
 
         if (showWebDavEditor) {
-            BackHandler { showWebDavEditor = false }
-            ServerEditorHost(
-                hazeState = hazeState,
-                title = stringResource(R.string.webdav),
-                description = stringResource(R.string.webdav_description),
-                fields = listOf(
-                    FieldConfig(
-                        initial = AppSettings.webdavUrl.value,
-                        placeholder = stringResource(R.string.webdav_server_url_hint),
-                        keyboardType = KeyboardType.Uri,
-                    ),
-                    FieldConfig(
-                        initial = AppSettings.webdavUsername.value,
-                        placeholder = stringResource(R.string.username),
-                    ),
-                    FieldConfig(
-                        initial = AppSettings.webdavPassword.value,
-                        placeholder = stringResource(R.string.password),
-                        keyboardType = KeyboardType.Password,
-                        isPassword = true,
-                    ),
-                ),
-                canSubmit = { it[0].isNotBlank() },
-                testFailedRes = R.string.webdav_test_failed,
-                onTest = { (url, username, password) ->
-                    com.tams.chord.data.webdav.WebDavRepository.testConnection(
-                        url.trim(),
-                        username.trim(),
-                        password,
-                    )
-                },
-                onSave = { (url, username, password) ->
-                    AppSettings.setWebDavUrl(url.trim())
-                    AppSettings.setWebDavUsername(username.trim())
-                    AppSettings.setWebDavPassword(password)
-                    showWebDavEditor = false
-                },
-                onDismiss = { showWebDavEditor = false },
-            )
+            WebDavEditorHost(hazeState, onClose = { showWebDavEditor = false })
         }
 
         if (showSmbEditor) {
@@ -6855,6 +6817,49 @@ private fun UpdateAvailableAction(version: String, onClick: () -> Unit) {
     }
 }
 
+@Composable
+private fun WebDavEditorHost(hazeState: HazeState, onClose: () -> Unit) {
+    BackHandler { onClose() }
+    ServerEditorHost(
+        hazeState = hazeState,
+        title = stringResource(R.string.webdav),
+        description = stringResource(R.string.webdav_description),
+        fields = listOf(
+            FieldConfig(
+                initial = AppSettings.webdavUrl.value,
+                placeholder = stringResource(R.string.webdav_server_url_hint),
+                keyboardType = KeyboardType.Uri,
+            ),
+            FieldConfig(
+                initial = AppSettings.webdavUsername.value,
+                placeholder = stringResource(R.string.username),
+            ),
+            FieldConfig(
+                initial = AppSettings.webdavPassword.value,
+                placeholder = stringResource(R.string.password),
+                keyboardType = KeyboardType.Password,
+                isPassword = true,
+            ),
+        ),
+        canSubmit = { it[0].isNotBlank() },
+        testFailedRes = R.string.webdav_test_failed,
+        onTest = { (url, username, password) ->
+            com.tams.chord.data.webdav.WebDavRepository.testConnection(
+                url.trim(),
+                username.trim(),
+                password,
+            )
+        },
+        onSave = { (url, username, password) ->
+            AppSettings.setWebDavUrl(url.trim())
+            AppSettings.setWebDavUsername(username.trim())
+            AppSettings.setWebDavPassword(password)
+            onClose()
+        },
+        onDismiss = { onClose() },
+    )
+}
+
 /**
  * The Last.fm sign-in alert and the web-auth flow behind it.
  *
@@ -6866,7 +6871,7 @@ private fun LastfmSignInHost(hazeState: HazeState, onClose: () -> Unit) {
     val context = LocalContext.current
     var key by remember { mutableStateOf(AppSettings.lastfmApiKey.value) }
     var secret by remember { mutableStateOf(AppSettings.lastfmSecret.value) }
-    var setup by remember { mutableStateOf(!LastFM.validKeys(key, secret)) }
+    var setup by remember { mutableStateOf(true) }
     if (setup) {
         androidx.compose.material3.AlertDialog(
             properties = androidx.compose.ui.window.DialogProperties(
@@ -6906,12 +6911,13 @@ private fun LastfmSignInHost(hazeState: HazeState, onClose: () -> Unit) {
     // December 2026; these calls don't. The scope is this alert's own,
     // so closing the alert stops the waiting.
     val loginScope = rememberCoroutineScope()
+    val candidate = remember(key, secret) { LastFM.initialize(key, secret) }
     var lastfmToken by remember { mutableStateOf<String?>(null) }
     var lastfmError by remember { mutableStateOf<String?>(null) }
     var lastfmStarting by remember { mutableStateOf(false) }
     fun openLastfmPage(token: String) {
         runCatching {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(LastFM.getAuthUrl(token))))
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(LastFM.getAuthUrl(token, candidate))))
         }.onFailure { lastfmError = it.message ?: context.getString(R.string.login_failed) }
     }
     LastfmLoginAlert(
@@ -6925,8 +6931,7 @@ private fun LastfmSignInHost(hazeState: HazeState, onClose: () -> Unit) {
             lastfmStarting = true
             loginScope.launch {
                 val token = runCatching {
-                    LastFM.initialize(key, secret)
-                    LastFM.getToken().getOrThrow().token
+                    LastFM.getToken(candidate).getOrThrow().token
                 }.getOrElse { e ->
                     lastfmError = e.message ?: context.getString(R.string.login_failed)
                     lastfmStarting = false
@@ -6935,14 +6940,16 @@ private fun LastfmSignInHost(hazeState: HazeState, onClose: () -> Unit) {
                 lastfmStarting = false
                 lastfmToken = token
                 openLastfmPage(token)
-                LastFM.awaitSession(token)
+                LastFM.awaitSession(token) { LastFM.getSession(it, candidate) }
                     .onSuccess { auth ->
-                        // Replace an existing session only after this key pair has been authorized.
-                        AppSettings.setLastfmSessionKey(auth.session.key)
+                        AppSettings.setLastfmEnabled(false)
+                        AppSettings.setLastfmUsername(auth.session.name)
                         AppSettings.setLastfmApiKey(key)
                         AppSettings.setLastfmSecret(secret)
-                        AppSettings.setLastfmUsername(auth.session.name)
+                        AppSettings.setLastfmSessionKey(auth.session.key)
+                        LastFM.configure(candidate.endpoint, key, secret, auth.session.key)
                         AppSettings.setLastfmEnabled(true)
+                        com.tams.chord.data.scrobbling.ScrobbleRetry.flushAsync()
                         onClose()
                     }
                     .onFailure { e ->

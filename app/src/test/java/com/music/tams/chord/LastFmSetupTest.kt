@@ -5,6 +5,16 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class LastFmSetupTest {
+    @Test fun `trying replacement keys does not change the current session`() {
+        val before = LastFM.currentConfig()
+        try {
+            LastFM.initialize("a".repeat(32), "b".repeat(32))
+            org.junit.Assert.assertTrue(before === LastFM.currentConfig())
+        } finally {
+            LastFM.configure(before.endpoint, before.apiKey, before.secret, before.sessionKey)
+        }
+    }
+
     @Test fun `a pair of hexadecimal application keys is accepted`() {
         org.junit.Assert.assertTrue(LastFM.validKeys("0123456789abcdef".repeat(2), "B".repeat(32)))
     }
