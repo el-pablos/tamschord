@@ -203,6 +203,14 @@ object ScrobbleRetry {
         if (queued) flushAsync() else scheduleRetry()
     }
 
+    internal fun readyAccounts(
+        box: ScrobbleOutbox, accounts: Set<String>, lastFm: String, lastFmReady: Boolean,
+    ): Set<String> {
+        // A session awaiting new keys still owns its rows, but cannot send them yet.
+        box.retainAccounts(accounts)
+        return if (lastFmReady) accounts else accounts - lastFm
+    }
+
     /** Starts a delivery pass without blocking the caller. */
     fun flushAsync() {
         scope.launch { flush() }
@@ -215,8 +223,8 @@ object ScrobbleRetry {
      * have switched or signed out since the queue was written, and a listen
      * must never be submitted under an account it does not belong to.
      */
-    suspend fun flush() {
-        val box = requireOutbox() ?: return
+    suspend fun flush(): Boolean {
+        val box = requireOutbox() ?: return false
         val scrobblingAvailable = AppSettings.scrobblingAvailable
         val lastFm =
             if (scrobblingAvailable && AppSettings.lastfmScrobbleEnabled.value) lastFmAccount() else ""
@@ -231,19 +239,26 @@ object ScrobbleRetry {
                 if (resonance.isNotBlank()) add(resonance)
             }
 
-        // Leftovers from a replaced credential or a sign-out that raced the
-        // cleanup: not deliverable, and not something to keep on disk.
-        withContext(Dispatchers.IO) { box.retainAccounts(accounts) }
-        if (accounts.isEmpty()) return
+        val config = LastFM.currentConfig()
+        val ready = withContext(Dispatchers.IO) {
+            readyAccounts(box, accounts, lastFm,
+                AppSettings.lastfmEnabled.value && !config.sessionKey.isNullOrBlank() &&
+                    config.sessionKey == AppSettings.lastfmSessionKey.value &&
+                    config.apiKey == AppSettings.lastfmApiKey.value && config.secret == AppSettings.lastfmSecret.value &&
+                    LastFM.validKeys(config.apiKey, config.secret))
+        }
+        if (ready.isEmpty()) return false
 
         val result =
-            box.drain(accounts) { event ->
+            box.drain(ready) { event ->
                 deliver(event)
             }
         if (result.sent > 0 || result.dropped > 0) {
             Log.d(TAG, "scrobble drain: sent=${result.sent} dropped=${result.dropped} retrying=${result.retrying}")
         }
-        if (result.remaining > 0) scheduleRetry()
+        val pending = result.remaining > 0 && ready.any { box.pendingCount(it) > 0 }
+        if (pending) scheduleRetry()
+        return pending
     }
 
     /** Number of listens still waiting, for diagnostics. */
@@ -446,8 +461,7 @@ class ScrobbleRetryWorker(
     override suspend fun doWork(): Result {
         ScrobbleRetry.install(applicationContext)
         return try {
-            ScrobbleRetry.flush()
-            if (ScrobbleRetry.pendingCount() > 0) Result.retry() else Result.success()
+            if (ScrobbleRetry.flush()) Result.retry() else Result.success()
         } catch (cancellation: kotlinx.coroutines.CancellationException) {
             throw cancellation
         } catch (failure: IOException) {
