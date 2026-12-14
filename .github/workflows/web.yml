@@ -18,10 +18,12 @@ on:
     paths:
       - 'web/**'
       - '.github/workflows/web.yml'
+      - '.github/workflows/desktop.yml'
   pull_request:
     paths:
       - 'web/**'
       - '.github/workflows/web.yml'
+      - '.github/workflows/desktop.yml'
 
 concurrency:
   group: web-${{ github.ref }}-${{ inputs.deploy || false }}
@@ -59,6 +61,12 @@ jobs:
 
       - name: Test
         run: pnpm test
+
+      - name: Smoke build Electron without addon auth
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
+        env:
+          TAMSCHORD_ADDON_AUTH_URL: ''
+        run: pnpm --filter @tamschord/desktop build:app
 
       - name: Check the approved Pages origin and TLS before building
         id: pages
