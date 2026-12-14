@@ -112,7 +112,10 @@ describe('manifest switches and keys', () => {
   });
 
   it('keeps the original auth requirement even if the fork flag is false', () => {
-    expect(parseManifest({ bitchordAuth: '1', tamschordAuth: false }).requiresTamsChordAuth).toBe(true);
+    // The fork never opts in on another protocol's flag.
+    expect(parseManifest({ bitchordAuth: '1', tamschordAuth: false }).requiresTamsChordAuth).toBe(false);
+    expect(parseManifest({ bitchordAuth: true }).requiresTamsChordAuth).toBe(false);
+    expect(parseManifest({ bitchordAuth: false, tamschordAuth: true }).requiresTamsChordAuth).toBe(true);
     expect(parseManifest({ bitchordAuth: 0 }).requiresTamsChordAuth).toBe(false);
   });
 

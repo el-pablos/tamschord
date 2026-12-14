@@ -34,10 +34,10 @@ declare const __ADDON_AUTH_URL__: string;
 const AUTH_URL = __ADDON_AUTH_URL__;
 
 // Protocol identifiers, not product branding. Keep the original v1 contract.
-const TOKEN_HEADER = 'X-BitChord-Token';
-const PROOF_HEADER = 'X-BitChord-Proof';
-const PROOF_CONTEXT = 'bitchord-addon-proof/v1';
-const DESKTOP_CONTEXT = 'bitchord-desktop-attest/v1';
+const TOKEN_HEADER = 'X-TamsChord-Token';
+const PROOF_HEADER = 'X-TamsChord-Proof';
+const PROOF_CONTEXT = 'tamschord-addon-proof/v1';
+const DESKTOP_CONTEXT = 'tamschord-desktop-attest/v1';
 
 /** Refreshed this long before expiry, so a request never carries a token about to lapse. */
 const REFRESH_BEFORE_MS = 5 * 60_000;
@@ -220,6 +220,7 @@ async function service(path: string, init?: RequestInit): Promise<unknown> {
     ...init,
     headers: { Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}) },
     credentials: 'omit',
+    redirect: 'error',
     signal: AbortSignal.timeout(20_000),
   });
   const text = await response.text();
@@ -326,7 +327,7 @@ function authState(): AddonAuthState {
 const USER_AGENT = () => `TamsChord/v${app.getVersion()} (desktop; ${process.platform})`;
 
 /**
- * One addon GET. A `401` carrying `WWW-Authenticate: BitChord` is the addon
+ * One addon GET. A `401` carrying `WWW-Authenticate: TamsChord` is the addon
  * asking for auth: sent again at once with credentials. `expired` or
  * `invalid_token` gets one fresh token and one more try; any other refusal is
  * final and says why. Everything else (404, 429, 5xx) goes back to the page,
@@ -357,6 +358,7 @@ async function addonFetch(params: AddonFetchParams): Promise<AddonFetchResult> {
         method: params.method ?? 'GET',
         headers,
         credentials: 'omit',
+        redirect: auth ? 'error' : 'follow',
         // A cold-caching addon can take half a minute before it answers at all (AddonClient.kt).
         signal: AbortSignal.timeout(45_000),
       });
@@ -365,7 +367,7 @@ async function addonFetch(params: AddonFetchParams): Promise<AddonFetchResult> {
       throw new AddonError(timedOut ? 'The addon didn’t answer in time' : `Couldn’t reach the addon: ${String(error)}`, 'network');
     }
     const challenge = response.status === 401 ? response.headers.get('www-authenticate') : null;
-    if (challenge && /^\s*(?:BitChord|TamsChord)(?:\s|$)/i.test(challenge)) {
+    if (challenge && /^\s*TamsChord(?:\s|$)/i.test(challenge)) {
       const code = /error="([^"]*)"/.exec(challenge)?.[1] ?? null;
       await response.body?.cancel().catch(() => {});
       if (authRetries >= 2) throw new AddonError(rejectionMessage(code), 'unauthenticated');
