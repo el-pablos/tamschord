@@ -39,3 +39,7 @@ captures/
 AGENTS.md
 /output/
 .navigation/
+github.txt
+
+.env
+*.env
