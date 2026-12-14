@@ -37,6 +37,7 @@ import com.tams.chord.data.model.artworkAt
 import com.tams.chord.data.settings.AppSettings
 import com.tams.chord.playback.ACTION_TOGGLE_FAVORITE
 import com.tams.chord.playback.ACTION_TOGGLE_SHUFFLE
+import com.tams.chord.playback.CarArtwork
 import com.tams.chord.playback.PlaybackService
 import com.tams.chord.ui.player.artworkMeshColors
 import com.tams.chord.widget.MediaWidgetSnapshot
@@ -504,6 +505,7 @@ object WearBridge {
                 map.putIntegerArrayList(P.KEY_COLORS, cover.colors)
             }
         }
+        map.putBoolean(P.KEY_HAPTIC_FEEDBACK, AppSettings.hapticFeedbackEnabled.value)
         map.putBoolean(P.KEY_WATCH_SPEAKER, speaker?.active == true)
         val watchVolume = speaker?.watchVolume
         if (watchVolume != null) {
@@ -724,7 +726,7 @@ class WearCommandService : WearableListenerService() {
                         index = i,
                         title = metadata.title?.toString().orEmpty(),
                         artist = metadata.artist?.toString().orEmpty(),
-                        artworkUrl = metadata.artworkUri?.toString(),
+                        artworkUrl = metadata.artworkUri?.toString()?.let(CarArtwork::original),
                     )
                 }
                 val mediaId = controller.currentMediaItem?.mediaId
