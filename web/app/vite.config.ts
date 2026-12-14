@@ -18,7 +18,9 @@ function devExtensionId(): string {
 export default defineConfig(({ command, mode }) => {
   if (command === 'build') {
     const env = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), 'VITE_PARTY_SERVER_URL');
-    if (env.VITE_PARTY_SERVER_URL !== undefined) publicOrigin(env.VITE_PARTY_SERVER_URL, 'VITE_PARTY_SERVER_URL');
+    if (env.VITE_PARTY_SERVER_URL || process.env.TAMSCHORD_LOCAL_BUILD !== '1') {
+      publicOrigin(env.VITE_PARTY_SERVER_URL, 'VITE_PARTY_SERVER_URL');
+    }
   }
   return {
     plugins: [react(), tailwindcss()],

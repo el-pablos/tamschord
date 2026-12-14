@@ -35,6 +35,7 @@ if (packaging) {
 }
 
 if (packaging || process.argv.includes('--with-app')) {
+  process.env.TAMSCHORD_LOCAL_BUILD = packaging ? '0' : '1';
   await vite.build({ root: appDir, configFile: `${appDir}vite.config.ts`, mode: 'production' });
 
   const renderer = `${root}renderer`;

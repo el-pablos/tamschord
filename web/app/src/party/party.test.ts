@@ -123,6 +123,9 @@ describe('invites', () => {
     try {
       vi.stubEnv('VITE_PARTY_SERVER_URL', undefined);
       vi.resetModules();
+      expect((await import('./invite')).inviteUrl('ab12cd', null)).toBe('');
+      vi.stubEnv('VITE_PARTY_SERVER_URL', 'https://tamschord-party.213-163-194-64.sslip.io');
+      vi.resetModules();
       expect((await import('./invite')).inviteUrl('ab12cd', null)).toBe('https://tamschord-party.213-163-194-64.sslip.io/invite/AB12CD');
       vi.stubEnv('VITE_PARTY_SERVER_URL', 'https://other.test/');
       vi.resetModules();

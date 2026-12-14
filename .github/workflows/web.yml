@@ -36,7 +36,7 @@ jobs:
     env:
       TAMSCHORD_LOCAL_BUILD: ${{ inputs.deploy && '0' || '1' }}
       TAMSCHORD_SITE_ORIGINS: ${{ inputs.deploy && vars.TAMSCHORD_SITE_ORIGINS || '' }}
-      VITE_PARTY_SERVER_URL: ${{ vars.VITE_PARTY_SERVER_URL || 'https://tamschord-party.213-163-194-64.sslip.io' }}
+      VITE_PARTY_SERVER_URL: ${{ inputs.deploy && vars.VITE_PARTY_SERVER_URL || '' }}
     defaults:
       run:
         working-directory: web
@@ -68,7 +68,7 @@ jobs:
         run: |
           [[ "$GITHUB_REF" == refs/heads/main && "$PROJECT" =~ ^[a-z0-9][a-z0-9-]{0,57}[a-z0-9]$ ]]
           [[ "$TAMSCHORD_SITE_ORIGINS" == "https://$PROJECT.pages.dev" ]]
-          node --input-type=module -e "import { publicOrigin } from './scripts/origins.ts'; publicOrigin(process.env.TAMSCHORD_SITE_ORIGINS, 'TAMSCHORD_SITE_ORIGINS')"
+          node --input-type=module -e "import { publicOrigin } from './scripts/origins.ts'; publicOrigin(process.env.TAMSCHORD_SITE_ORIGINS, 'TAMSCHORD_SITE_ORIGINS'); publicOrigin(process.env.VITE_PARTY_SERVER_URL, 'VITE_PARTY_SERVER_URL')"
           curl --proto '=https' --max-time 15 --fail --silent --show-error --head "$TAMSCHORD_SITE_ORIGINS/" -o /dev/null
           printf 'project=%s\n' "$PROJECT" >> "$GITHUB_OUTPUT"
 

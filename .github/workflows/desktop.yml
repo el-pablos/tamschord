@@ -53,7 +53,7 @@ jobs:
       - name: Verify approved settings and build desktop renderer
         env:
           TAMSCHORD_DESKTOP_VERSION: ${{ inputs.version }}
-          VITE_PARTY_SERVER_URL: ${{ vars.VITE_PARTY_SERVER_URL || 'https://tamschord-party.213-163-194-64.sslip.io' }}
+          VITE_PARTY_SERVER_URL: ${{ vars.VITE_PARTY_SERVER_URL }}
           TAMSCHORD_ADDON_AUTH_URL: ${{ vars.TAMSCHORD_ADDON_AUTH_URL }}
         run: node desktop/scripts/build.mjs --package
 

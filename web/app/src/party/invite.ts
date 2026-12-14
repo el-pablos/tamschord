@@ -38,5 +38,6 @@ export function parseInvite(value: string): { code: string; serverUrl: string | 
 
 /** The active membership wins over the default, including after a reconnect. */
 export function inviteUrl(code: string, activeServer: string | null): string {
-  return `${sanitizeServerUrl(activeServer) ?? config.partyServerUrl}/invite/${code.toUpperCase()}`;
+  const base = activeServer === null ? config.partyServerUrl : sanitizeServerUrl(activeServer);
+  return base ? `${base}/invite/${code.toUpperCase()}` : '';
 }

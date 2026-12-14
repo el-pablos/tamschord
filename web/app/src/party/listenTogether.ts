@@ -127,6 +127,12 @@ export function idleServer(): string {
   return sanitizeServerUrl(partySettings().customServer) ?? config.partyServerUrl;
 }
 
+function requireServer(serverUrl?: string | null): string {
+  const base = serverUrl == null ? idleServer() : sanitizeServerUrl(serverUrl);
+  if (!base) throw new PartyError('bad_server', 'Set a valid HTTPS party server in Listen Together settings.');
+  return base;
+}
+
 // ---- Membership --------------------------------------------------------------------
 
 let token: string | null = null;
@@ -208,9 +214,9 @@ function adoptMembership(base: string, membership: PartyMembership): string {
 }
 
 export async function createParty(options: { maxMembers?: number; autoplayEnabled: boolean }): Promise<string> {
-  if (useParty.getState().code) await leaveParty();
-  const base = idleServer();
   try {
+    const base = requireServer();
+    if (useParty.getState().code) await leaveParty();
     const membership = await request<PartyMembership>(`${base}/api/parties`, {
       method: 'POST',
       body: JSON.stringify({ ...(await identity()), maxMembers: options.maxMembers ?? 5, autoplayEnabled: options.autoplayEnabled }),
@@ -231,7 +237,7 @@ export async function joinParty(rawCode: string, serverUrl?: string | null): Pro
   const code = cleanCode(rawCode);
   if (!code) throw new PartyError('bad_code', `A party code is ${CODE_LENGTH} letters or digits.`);
   refuseIfRecentlyKicked(code);
-  const base = sanitizeServerUrl(serverUrl) ?? idleServer();
+  const base = requireServer(serverUrl);
   const current = useParty.getState();
   if (current.code === code && server === base) return code;
   try {
@@ -253,7 +259,7 @@ export async function previewParty(rawCode: string, serverUrl?: string | null): 
   const code = cleanCode(rawCode);
   if (!code) throw new PartyError('bad_code', `A party code is ${CODE_LENGTH} letters or digits.`);
   refuseIfRecentlyKicked(code);
-  const base = sanitizeServerUrl(serverUrl) ?? idleServer();
+  const base = requireServer(serverUrl);
   try {
     return await request<PartyPreview>(`${base}/api/parties/${code}/preview`);
   } catch (error) {
