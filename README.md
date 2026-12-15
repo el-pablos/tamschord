@@ -13,12 +13,12 @@
   <img src="https://img.shields.io/badge/Kotlin-multiplatform-purple?logo=kotlin" alt="Kotlin" />
   <img src="https://img.shields.io/badge/Android-API%2026+-green?logo=android" alt="Android" />
   <img src="https://img.shields.io/badge/Jetpack%20Compose-Material3-blue?logo=jetpackcompose" alt="Compose" />
-  <img src="https://img.shields.io/badge/tests-2080%20passed-brightgreen" alt="tests" />
+  <img src="https://img.shields.io/badge/tests-3829%20passed-brightgreen" alt="tests" />
   <img src="https://img.shields.io/badge/license-GPL--3.0-red" alt="license" />
 </p>
 
 <p align="center">
-  <strong>Versi 1.10.4</strong> · versionCode 46 · Min SDK 26 · compileSdk 37 · AGP 8.10.1
+  <strong>Versi 1.10.5</strong> · versionCode 47 · Min SDK 26 · compileSdk 37 · AGP 8.10.1
 </p>
 
 <p align="center">
@@ -502,57 +502,68 @@ Java        █                                  3 file
 
 ## 📥 Download
 
-Download APK langsung dari [Releases](https://github.com/el-pablos/tamschord/releases/latest):
+Download APK langsung dari [Releases v1.10.5](https://github.com/el-pablos/tamschord/releases/tag/v1.10.5):
 
-- **TamsChord-v1.10.4_arm64-v8a.apk** — ARM64 (48 MB, device modern)
-- **TamsChord-v1.10.4_armeabi-v7a.apk** — ARM 32-bit (41 MB)
-- **TamsChord-v1.10.4_x86_64.apk** — x86_64 (51 MB)
-- **TamsChord-v1.10.4_universal.apk** — Universal (89 MB)
+**Phone:**
+- `app-prod-arm64-v8a-release.apk` — ARM64 (46 MB, device modern, recommended)
+- `app-prod-armeabi-v7a-release.apk` — ARM 32-bit (39 MB)
+- `app-prod-x86_64-release.apk` — x86_64 (48 MB)
+- `app-prod-universal-release.apk` — Universal (82 MB)
 
-AutoMix + Karaoke model juga tersedia di Releases:
-- `model_beat_this_final0_q8.onnx` — Beat tracker (23 MB)
-- `model_vocals_umxhq_int8.onnx` — Vocal tracker (9 MB)
-- `model_stems_scnet_q8.onnx` — Karaoke stem separator (26 MB, BARU)
+**Android TV:**
+- `tv-prod-arm64-v8a-release.apk` — ARM64 (36 MB)
+- `tv-prod-armeabi-v7a-release.apk` — ARM 32-bit (30 MB)
+- `tv-prod-x86_64-release.apk` — x86_64 (38 MB)
+- `tv-prod-universal-release.apk` — Universal (68 MB)
+
+**Wear OS:**
+- `TamsChordWear-prod-release.apk` — Universal (4 MB)
+
+**Model AI (opsional, untuk AutoMix & Karaoke):**
+- `beat_this_final0_q8.onnx` — Beat tracker (22 MB)
+- `vocals_umxhq_int8.onnx` — Vocal separation (8 MB)
 
 Sideloading: enable "Install unknown apps" di Settings > Apps > TamsChord.
 
 ## 📸 Screenshots
 
-> Screenshots menyusul. Untuk preview, lihat [releases page](https://github.com/el-pablos/tamschord/releases).
-
-### Phone
-
-| Home | Player | Queue |
-|------|--------|-------|
-| _coming soon_ | _coming soon_ | _coming soon_ |
-
-| Karaoke | Settings | Party |
-|---------|----------|-------|
-| _coming soon_ | _coming soon_ | _coming soon_ |
-
-### Android Auto
-
-| Home | Search | Party QR |
-|------|--------|----------|
-| _coming soon_ | _coming soon_ | _coming soon_ |
-
-### Wear OS
-
-| Now Playing |
-|-------------|
-| _coming soon_ |
-
-### Android TV
-
-| Explore | Player |
-|---------|--------|
-| _coming soon_ | _coming soon_ |
-
 ### Web / Desktop
 
-| Player | Karaoke |
-|--------|---------|
-| _coming soon_ | _coming soon_ |
+| Home | Search | Library |
+|------|--------|---------|
+| ![Home](docs/screenshots/home.png) | ![Search](docs/screenshots/search.png) | ![Library Albums](docs/screenshots/library-albums.png) |
+
+| Library Artists | Library Playlists | Library Songs |
+|-----------------|-------------------|---------------|
+| ![Artists](docs/screenshots/library-artists.png) | ![Playlists](docs/screenshots/library-playlists.png) | ![Songs](docs/screenshots/library-songs.png) |
+
+| Spotify Import | New Releases | Browse |
+|----------------|---------------|--------|
+| ![Spotify](docs/screenshots/spotify.png) | ![New](docs/screenshots/new.png) | ![Browse](docs/screenshots/browse-offline.png) |
+
+### Settings (Web)
+
+| General | Playback | Appearance |
+|---------|----------|------------|
+| ![Settings](docs/screenshots/settings.png) | ![Playback](docs/screenshots/settings-playback.png) | ![Appearance](docs/screenshots/settings-appearance.png) |
+
+| Downloads | Listen Together | Discord |
+|-----------|-----------------|---------|
+| ![Downloads](docs/screenshots/settings-downloads.png) | ![Party](docs/screenshots/settings-listen-together.png) | ![Discord](docs/screenshots/settings-discord.png) |
+
+| Account | Addons | Content |
+|---------|--------|---------|
+| ![Account](docs/screenshots/settings-account.png) | ![Addons](docs/screenshots/settings-addons.png) | ![Content](docs/screenshots/settings-content.png) |
+
+### Party / Listen Together
+
+| Invite Link | Desktop Settings | Extension |
+|-------------|-----------------|-----------|
+| ![Invite](docs/screenshots/invite-ABC123.png) | ![Desktop](docs/screenshots/settings-desktop.png) | ![Extension](docs/screenshots/extension.png) |
+
+### Phone / Android Auto / Wear OS / TV
+
+> Screenshot Android native menyusul. Download APK dari [Releases](https://github.com/el-pablos/tamschord/releases/latest) buat lihat langsung.
 
 ## 📈 Versi
 
@@ -562,6 +573,7 @@ Sideloading: enable "Install unknown apps" di Settings > Apps > TamsChord.
 | v1.10.2 | 44 | TV app, Wear OS, backend Party |
 | v1.10.3 | 45 | CI/CD signing, upstream sync 06b6585 |
 | v1.10.4 | 46 | Karaoke, Android Auto, proxy, updater, upstream sync 84e796c |
+| v1.10.5 | 47 | Perbaikan menyeluruh: Party sync, Last.fm scrobble, WebDAV, Genius lyrics, CI split tes/build |
 
 ## 🔒 Privacy
 
