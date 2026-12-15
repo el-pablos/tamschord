@@ -79,7 +79,12 @@ jobs:
     - name: Build Signed Prod Release APK
       env:
         ADDON_AUTH_SERVER: ${{ vars.TAMSCHORD_ADDON_AUTH_URL }}
-      run: ./gradlew assembleProdRelease
+      run: |
+        if test -d /opt/sdk; then
+          ./gradlew assembleProdRelease --max-workers=1 -Dorg.gradle.jvmargs="-Xmx2112m -XX:MaxMetaspaceSize=512m -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError"
+        else
+          ./gradlew assembleProdRelease
+        fi
 
     - name: Verify release signatures before upload
       shell: bash

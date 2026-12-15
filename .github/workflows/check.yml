@@ -81,7 +81,12 @@ jobs:
           if-no-files-found: error
 
       - name: Build the dev APK
-        run: ./gradlew assembleDevDebug
+        run: |
+          if test -d /opt/sdk; then
+            ./gradlew assembleDevDebug --max-workers=1 -Dorg.gradle.jvmargs="-Xmx2112m -XX:MaxMetaspaceSize=512m -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError"
+          else
+            ./gradlew assembleDevDebug
+          fi
 
       - name: Upload the dev APK
         uses: actions/upload-artifact@v4
