@@ -3,41 +3,55 @@ name: Web
 # The web player (web/app), its browser extension (web/extension) and the code
 # they share (web/shared): typecheck, test and build all three, so a change
 # that only breaks the production build (Vite, WXT) is caught before it ships.
+permissions:
+  contents: read
+
 on:
+  workflow_dispatch:
+    inputs:
+      deploy:
+        type: boolean
+        description: Deploy the reviewed site to the existing Pages project
+        default: false
   push:
     branches: [main]
     paths:
       - 'web/**'
       - '.github/workflows/web.yml'
+      - '.github/workflows/desktop.yml'
   pull_request:
     paths:
       - 'web/**'
       - '.github/workflows/web.yml'
+      - '.github/workflows/desktop.yml'
 
 concurrency:
-  group: web-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: web-${{ github.ref }}-${{ inputs.deploy || false }}
+  cancel-in-progress: ${{ !inputs.deploy }}
 
 jobs:
   web:
     name: Web · typecheck, test, build
+    outputs:
+      project: ${{ steps.pages.outputs.project }}
     runs-on: ubuntu-latest
+    env:
+      TAMSCHORD_LOCAL_BUILD: ${{ inputs.deploy && '0' || '1' }}
+      TAMSCHORD_SITE_ORIGINS: ${{ inputs.deploy && vars.TAMSCHORD_SITE_ORIGINS || '' }}
+      VITE_PARTY_SERVER_URL: ${{ inputs.deploy && vars.VITE_PARTY_SERVER_URL || '' }}
     defaults:
       run:
         working-directory: web
     steps:
       - uses: actions/checkout@v4
-
-      # The pnpm version comes from web/package.json's packageManager.
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: web/package.json
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
 
       - name: Install
         run: pnpm install --frozen-lockfile
@@ -48,10 +62,71 @@ jobs:
       - name: Test
         run: pnpm test
 
-      # The app's build runs tsc then vite; the extension's builds Chrome and Firefox.
-      # The real party server is a Cloudflare Pages variable; this build is
-      # never deployed, it only needs a value to get past vite.config.ts.
-      - name: Build
-        run: pnpm build
+      - name: Smoke build Electron without addon auth
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
         env:
-          VITE_PARTY_SERVER_URL: https://party.example.com
+          TAMSCHORD_ADDON_AUTH_URL: ''
+        run: pnpm --filter @tamschord/desktop build:app
+
+      - name: Check the approved Pages origin and TLS before building
+        id: pages
+        if: inputs.deploy
+        env:
+          PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
+        run: |
+          [[ "$GITHUB_REF" == refs/heads/main && "$PROJECT" =~ ^[a-z0-9][a-z0-9-]{0,57}[a-z0-9]$ ]]
+          [[ "$TAMSCHORD_SITE_ORIGINS" == "https://$PROJECT.pages.dev" ]]
+          node --input-type=module -e "import { publicOrigin } from './scripts/origins.ts'; publicOrigin(process.env.TAMSCHORD_SITE_ORIGINS, 'TAMSCHORD_SITE_ORIGINS'); publicOrigin(process.env.VITE_PARTY_SERVER_URL, 'VITE_PARTY_SERVER_URL')"
+          curl --proto '=https' --max-time 15 --fail --silent --show-error --head "$TAMSCHORD_SITE_ORIGINS/" -o /dev/null
+          printf 'project=%s\n' "$PROJECT" >> "$GITHUB_OUTPUT"
+
+      - name: Build website and both extension ZIPs
+        run: pnpm build:site
+
+      - uses: actions/upload-artifact@v4
+        if: inputs.deploy
+        with:
+          name: site-${{ github.sha }}
+          path: web/app/dist
+          if-no-files-found: error
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy && github.ref == 'refs/heads/main'
+    needs: web
+    environment: pages-production
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: site-${{ github.sha }}
+          path: dist
+      - name: Verify downloaded ZIPs before upload
+        working-directory: dist/downloads
+        run: |
+          version=$(jq -er '.version | strings' extension.json)
+          [[ "$version" =~ ^[0-9]+(\.[0-9]+){0,3}$ ]]
+          jq -e '.files | keys == ["chrome", "firefox"]' extension.json
+          for browser in chrome firefox; do
+            name=$(jq -er --arg browser "$browser" '.files[$browser]' extension.json)
+            [[ "$name" == "tamschord-extension-$browser ($version).zip" ]]
+            test -s "$name"
+            cmp "$name" "tamschord-extension-$browser.zip"
+            unzip -tq "$name"
+          done
+      - name: Install Wrangler without deployment credentials
+        run: npm install --no-save wrangler@4.63.0
+      - name: Direct upload of static files only
+        env:
+          PROJECT: ${{ needs.web.outputs.project }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          test -s dist/index.html
+          test -s dist/downloads/extension.json
+          test -s dist/downloads/tamschord-extension-chrome.zip
+          test -s dist/downloads/tamschord-extension-firefox.zip
+          test ! -e dist/_worker.js
+          ./node_modules/.bin/wrangler pages deploy dist --project-name "$PROJECT" --branch main --commit-hash "$GITHUB_SHA"

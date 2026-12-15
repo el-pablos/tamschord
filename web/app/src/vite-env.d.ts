@@ -15,3 +15,5 @@ interface ImportMeta {
 
 /** Injected by vite.config.ts from web/extension/dev-key/extension-id.txt. */
 declare const DEV_EXTENSION_ID: string;
+/** First approved site origin; never inferred from the invitation or a Party server. */
+declare const WEB_ORIGIN: string;

@@ -1,10 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'wxt';
+import { licenseAssets } from '../scripts/licenses';
 import { LYRIC_ORIGINS, patternOf } from './lib/lyricHosts';
-import { matchPatternsFor, SITE_ORIGINS } from './site.config';
+import { matchPatternsFor, siteOrigins } from './site.config';
 
 /** TAMSCHORD_STORE_BUILD=1 for a Chrome Web Store upload. */
 const STORE_BUILD = process.env.TAMSCHORD_STORE_BUILD === '1';
+// `wxt prepare` generates types on install, before production settings are required.
+const configuredOrigins = process.env.TAMSCHORD_SITE_ORIGINS;
+const SITE_ORIGINS = siteOrigins(configuredOrigins, true);
 
 /**
  * Discord presence is user-token automation (prompt §7.3), so it is a build
@@ -58,7 +62,7 @@ export default defineConfig({
       ? {
           browser_specific_settings: {
             gecko: {
-              id: 'extension@tamschord.kushagrasingh.in',
+              id: 'extension@tamschord.local', // Fork ID from tags v1.10.1 and v1.10.2.
               strict_min_version: '128.0',
               data_collection_permissions: { required: ['none'] },
             },
@@ -76,6 +80,14 @@ export default defineConfig({
   // The connect page only exists in builds that include Discord.
   filterEntrypoints: DISCORD_PRESENCE ? undefined : ['background', 'popup', 'grant', 'relay'],
   hooks: {
+    'build:before': ({ config }) => {
+      if (STORE_BUILD || (config.command === 'build' && process.env.TAMSCHORD_LOCAL_BUILD !== '1')) {
+        siteOrigins(configuredOrigins, false);
+      }
+    },
+    'build:publicAssets': (_, files) => {
+      for (const [relativeDest, contents] of Object.entries(licenseAssets(false))) files.push({ relativeDest, contents });
+    },
     // Firefox only: the relay content script runs on the site's origins.
     'build:manifestGenerated': (wxt, manifest) => {
       for (const script of manifest.content_scripts ?? []) {

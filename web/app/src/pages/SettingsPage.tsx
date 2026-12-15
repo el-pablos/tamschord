@@ -125,6 +125,11 @@ export default function SettingsPage() {
             )}
           </Card>
         )}
+        {!config.desktop && match('Licenses and source') && (
+          <p className={settingsUi.footer}>
+            <a className={settingsUi.inlineLink} href="/licenses.html" target="_blank" rel="noreferrer">Licenses and source</a>
+          </p>
+        )}
       </div>
     </div>
   );

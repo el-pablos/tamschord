@@ -3,18 +3,24 @@
 # .github/workflows/desktop.yml, one runner per OS.
 appId: in.tamschord.desktop
 productName: TamsChord
-copyright: Copyright © Tamas
+copyright: Copyright © Kushagra Singh and Tamas
 directories:
   output: release
   buildResources: build
 # main and preload are bundled (scripts/build.mjs), so nothing from
 # node_modules ships.
 files:
-  - out/**
+  - out/*.cjs
   - renderer/**
   - build/icon.png
   - build/tray*.png
   - package.json
+extraResources:
+  - from: ../../LICENSE
+    to: licenses/TamsChord-LICENSE
+  - from: ../app/src/playback/automix
+    to: licenses/AutoMix
+    filter: [LICENSE, NOTICE.md]
 asar: true
 npmRebuild: false
 artifactName: ${productName}-${version}-${os}-${arch}.${ext}
