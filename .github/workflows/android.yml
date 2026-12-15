@@ -29,7 +29,12 @@ jobs:
 
     - name: Check if self-hosted
       id: selfhosted
-      run: test -d /opt/sdk && echo "skip-sdk=true" >> "$GITHUB_OUTPUT" || true
+      run: |
+        if test -d /opt/sdk; then
+          echo "skip-sdk=true" >> "$GITHUB_OUTPUT"
+          echo "ANDROID_HOME=/opt/sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=/opt/sdk" >> "$GITHUB_ENV"
+        fi
 
     - name: Install Android SDK and build tools
       if: steps.selfhosted.outputs.skip-sdk != 'true'
