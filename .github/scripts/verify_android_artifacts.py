@@ -101,10 +101,15 @@ def production_origin(url):
     return host
 
 
-def check_reports(root):
+def check_reports(root, *, dev=False):
     total = 0
-    for module in ('app', 'tv', 'wearos', 'shared', 'sharedUi'):
-        suite = 'jvmTest' if module.startswith('shared') else 'testProdReleaseUnitTest'
+    modules = ('app', 'tv', 'wearos')
+    if not dev:
+        modules += ('shared', 'sharedUi')
+    for module in modules:
+        suite = 'testDevDebugUnitTest' if dev else 'testProdReleaseUnitTest'
+        if module.startswith('shared'):
+            suite = 'jvmTest'
         count = 0
         for file in (root / module / 'build/test-results' / suite).glob('TEST-*.xml'):
             result = ET.parse(file).getroot()
@@ -151,7 +156,8 @@ def main():
 
 
 if __name__ == '__main__':
-    if sys.argv[1:] == ['--tests']:
-        print(f'{check_reports(Path.cwd())} tests passed')
+    if sys.argv[1:] in (['--tests'], ['--dev-tests']):
+        total = check_reports(Path.cwd(), dev=sys.argv[1] == '--dev-tests')
+        print(f'{total} tests passed')
     else:
         main()

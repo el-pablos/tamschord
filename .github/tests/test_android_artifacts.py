@@ -36,6 +36,24 @@ class AndroidGates(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(SystemExit):
                 origin(bad)
 
+    def test_dev_debug_rejects_missing_and_skipped_reports(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            check = checks['check_reports']
+            for module in ('app', 'tv', 'wearos'):
+                xml = root / module / 'build/test-results/testDevDebugUnitTest/TEST-probe.xml'
+                xml.parent.mkdir(parents=True)
+                xml.write_text('<testsuite tests="1"><testcase/></testsuite>')
+            self.assertEqual(check(root, dev=True), 3)
+            with self.assertRaises(SystemExit):
+                check(root)
+            xml.write_text('<testsuite tests="1"><testcase><skipped/></testcase></testsuite>')
+            with self.assertRaises(SystemExit):
+                check(root, dev=True)
+            xml.unlink()
+            with self.assertRaises(SystemExit):
+                check(root, dev=True)
+
     def test_suite_is_present_and_complete(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

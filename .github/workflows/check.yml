@@ -51,7 +51,20 @@ jobs:
       - run: chmod +x gradlew
 
       - name: Tests
-        run: ./gradlew testDevDebugUnitTest
+        id: dev-tests
+        env:
+          LIVE_TESTS: '1'
+        run: |
+          ./gradlew testDevDebugUnitTest --no-parallel --max-workers=2 --rerun-tasks --continue
+          python3 .github/scripts/verify_android_artifacts.py --dev-tests
+
+      - name: Upload dev unit test results
+        if: ${{ !cancelled() && (steps.dev-tests.outcome == 'success' || steps.dev-tests.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: dev-unit-test-results
+          path: '**/build/test-results/testDevDebugUnitTest/TEST-*.xml'
+          if-no-files-found: error
 
       - name: Build the dev APK
         run: ./gradlew assembleDevDebug
