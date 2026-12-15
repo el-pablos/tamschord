@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build-prod-release:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
     env:
       LISTEN_TOGETHER_SERVER: ${{ vars.VITE_PARTY_SERVER_URL || 'https://tamschord-party.213-163-194-64.sslip.io' }}
 
