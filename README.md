@@ -488,42 +488,40 @@ Shell       █                                  6 file
 Java        █                                  3 file
 ```
 
-### Build Output Variants
-
-| Variant | Size | Architecture | Target |
-|---------|------|-------------|--------|
-| `arm64-v8a` | ~48 MB | 64-bit ARM | HP modern (recommended) |
-| `armeabi-v7a` | ~41 MB | 32-bit ARM | HP lama |
-| `x86_64` | ~51 MB | x86_64 | Emulator, ChromeOS |
-| `universal` | ~89 MB | Semua | Universal |
-| TV `arm64-v8a` | ~38 MB | 64-bit ARM | TV modern |
-| TV `universal` | ~72 MB | Semua | TV universal |
-| Wear | ~4.5 MB | Universal | Wear OS |
-
 ## 📥 Download
 
-Download APK langsung dari [Releases v1.10.5](https://github.com/el-pablos/tamschord/releases/tag/v1.10.5):
+[**TamsChord v1.10.5**](https://github.com/el-pablos/tamschord/releases/tag/v1.10.5) · `versionCode 47`
 
-**Phone:**
-- `app-prod-arm64-v8a-release.apk` — ARM64 (46 MB, device modern, recommended)
-- `app-prod-armeabi-v7a-release.apk` — ARM 32-bit (39 MB)
-- `app-prod-x86_64-release.apk` — x86_64 (48 MB)
-- `app-prod-universal-release.apk` — Universal (82 MB)
+**Sudah pakai v1.10.4?** Kalau **Download Now** tadi malah membuka GitHub, tutup aplikasi sepenuhnya lalu buka lagi. Kalau perlu, pilih **Paksa berhenti** di info aplikasi Android. Jangan hapus data. Pilih **Unduh Sekarang**, tunggu unduhan selesai, lalu pilih **Pasang Sekarang** dan konfirmasi di Android. Kalau Android meminta izin instalasi dari TamsChord, beri izin, kembali ke aplikasi, lalu pilih **Pasang Sekarang** lagi.
 
-**Android TV:**
-- `tv-prod-arm64-v8a-release.apk` — ARM64 (36 MB)
-- `tv-prod-armeabi-v7a-release.apk` — ARM 32-bit (30 MB)
-- `tv-prod-x86_64-release.apk` — x86_64 (38 MB)
-- `tv-prod-universal-release.apk` — Universal (68 MB)
+**Sudah pakai v1.10.5?** File APK tetap sama. Yang berubah cuma nama file di GitHub Releases dan ketersediaan model audio. Nggak perlu instal ulang.
 
-**Wear OS:**
-- `TamsChordWear-prod-release.apk` — Universal (4 MB)
+### HP dan Android TV
 
-**Model AI (opsional, untuk AutoMix & Karaoke):**
-- `beat_this_final0_q8.onnx` — Beat tracker (22 MB)
-- `vocals_umxhq_int8.onnx` — Vocal separation (8 MB)
+Pilih satu APK untuk perangkat lu. Kalau belum tahu arsitekturnya, pakai **Universal**. Untuk kebanyakan HP Android modern, pilih ARM64. APK TV dan HP beda paket.
 
-Sideloading: enable "Install unknown apps" di Settings > Apps > TamsChord.
+| Perangkat | Arsitektur | APK | Ukuran |
+|---|---|---|---:|
+| HP | ARM 64-bit | [`TamsChord-v1.10.5_arm64-v8a.apk`](https://github.com/el-pablos/tamschord/releases/download/v1.10.5/TamsChord-v1.10.5_arm64-v8a.apk) | 46,4 MiB |
+| HP | ARM 32-bit | [`TamsChord-v1.10.5_armeabi-v7a.apk`](https://github.com/el-pablos/tamschord/releases/download/v1.10.5/TamsChord-v1.10.5_armeabi-v7a.apk) | 40,0 MiB |
+| HP | x86_64 | [`TamsChord-v1.10.5_x86_64.apk`](https://github.com/el-pablos/tamschord/releases/download/v1.10.5/TamsChord-v1.10.5_x86_64.apk) | 48,8 MiB |
+| HP | Universal | [`TamsChord-v1.10.5.apk`](https://github.com/el-pablos/tamschord/releases/download/v1.10.5/TamsChord-v1.10.5.apk) | 82,3 MiB |
+| Android TV | ARM 64-bit | [`TamsChordTV-v1.10.5_arm64-v8a.apk`](https://github.com/el-pablos/tamschord/releases/download/v1.10.5/TamsChordTV-v1.10.5_arm64-v8a.apk) | 36,3 MiB |
+| Android TV | ARM 32-bit | [`TamsChordTV-v1.10.5_armeabi-v7a.apk`](https://github.com/el-pablos/tamschord/releases/download/v1.10.5/TamsChordTV-v1.10.5_armeabi-v7a.apk) | 30,7 MiB |
+| Android TV | x86_64 | [`TamsChordTV-v1.10.5_x86_64.apk`](https://github.com/el-pablos/tamschord/releases/download/v1.10.5/TamsChordTV-v1.10.5_x86_64.apk) | 38,3 MiB |
+| Android TV | Universal | [`TamsChordTV-v1.10.5.apk`](https://github.com/el-pablos/tamschord/releases/download/v1.10.5/TamsChordTV-v1.10.5.apk) | 68,5 MiB |
+
+### Wear OS
+
+[`TamsChordWear-v1.10.5.apk`](https://github.com/el-pablos/tamschord/releases/download/v1.10.5/TamsChordWear-v1.10.5.apk) (4,3 MiB). Aplikasi HP juga sudah menyertakan APK jam yang sama.
+
+### Model audio
+
+Aplikasi mengunduh model yang diperlukan dari GitHub saat fitur dipakai. Kalau unduhan sempat gagal, coba lagi dari pengaturan fitur. Model yang sudah tersimpan nggak perlu diunduh ulang.
+
+- [`model_beat_this_final0_q8.onnx`](https://github.com/el-pablos/tamschord/releases/download/v1.10.5/model_beat_this_final0_q8.onnx) (22,1 MiB) — AutoMix: deteksi ketukan.
+- [`model_vocals_umxhq_int8.onnx`](https://github.com/el-pablos/tamschord/releases/download/v1.10.5/model_vocals_umxhq_int8.onnx) (8,6 MiB) — AutoMix: deteksi vokal.
+- [`model_stems_scnet_q8.onnx`](https://github.com/el-pablos/tamschord/releases/download/v1.10.5/model_stems_scnet_q8.onnx) (25,6 MiB) — Karaoke: pisahkan vokal dan instrumen dengan SCNet.
 
 ## 📸 Screenshots
 
