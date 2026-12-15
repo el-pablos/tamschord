@@ -65,7 +65,11 @@ jobs:
         env:
           LIVE_TESTS: '1'
         run: |
-          ./gradlew testDevDebugUnitTest --no-parallel --max-workers=2 --rerun-tasks --continue
+          if test -d /opt/sdk; then
+            ./gradlew testDevDebugUnitTest --no-parallel --max-workers=1 --rerun-tasks --continue -Dorg.gradle.jvmargs="-Xmx2112m -XX:MaxMetaspaceSize=512m -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError"
+          else
+            ./gradlew testDevDebugUnitTest --no-parallel --max-workers=2 --rerun-tasks --continue
+          fi
           python3 .github/scripts/verify_android_artifacts.py --dev-tests
 
       - name: Upload dev unit test results
