@@ -31,7 +31,12 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Check if self-hosted
+        id: selfhosted
+        run: test -d /opt/sdk && echo "skip-sdk=true" >> "$GITHUB_OUTPUT" || true
+
       - name: Install Android SDK and build tools
+        if: steps.selfhosted.outputs.skip-sdk != 'true'
         uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
         with:
           cmdline-tools-version: '11076708'
