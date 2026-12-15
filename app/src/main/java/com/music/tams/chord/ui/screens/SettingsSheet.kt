@@ -2140,8 +2140,8 @@ fun SettingsScreen(
                     append("Discord")
                 }
                 append("  ")
-                withLink(LinkAnnotation.Url("https://tamschord.kushagrasingh.in/", linkStyles)) {
-                    append("Website")
+                withLink(LinkAnnotation.Url("https://github.com/el-pablos/tamschord/releases/latest", linkStyles)) {
+                    append("Releases")
                 }
                 append("\n~YouTube Music & Listen Together Backend")
             },

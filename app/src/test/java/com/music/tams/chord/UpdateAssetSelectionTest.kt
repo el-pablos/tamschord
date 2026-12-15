@@ -36,6 +36,20 @@ class UpdateAssetSelectionTest {
     }
 
     @Test
+    fun `named universal fallback respects the app prefix and ABI priority`() {
+        val assets = Json.parseToJsonElement(
+            """{"assets":[
+                {"name":"TamsChord-v1.10.5_universal.apk","browser_download_url":"https://example.org/phone","state":"uploaded"},
+                {"name":"TamsChordTV-v1.10.5_universal.apk","browser_download_url":"https://example.org/tv","state":"uploaded"},
+                {"name":"TamsChordTV-v1.10.5_arm64-v8a.apk","browser_download_url":"https://example.org/tv64","state":"uploaded"}
+            ]}""",
+        ).jsonObject
+        assertEquals("https://example.org/tv", AppUpdateChecker.selectUpdateApk(assets, emptyList(), "TamsChordTV-")?.url)
+        assertEquals("https://example.org/phone", AppUpdateChecker.selectUpdateApk(assets, listOf("x86_64"), "TamsChord-")?.url)
+        assertEquals("https://example.org/tv64", AppUpdateChecker.selectUpdateApk(assets, listOf("arm64-v8a"), "TamsChordTV-")?.url)
+    }
+
+    @Test
     fun `the TV APK is never selected by the phone prefix`() {
         val asset = AppUpdateChecker.selectUpdateApk(release, listOf("arm64-v8a"), "TamsChord-")
         assertEquals("TamsChord-v1.9.1_arm64-v8a.apk", asset?.name)

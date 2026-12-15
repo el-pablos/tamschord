@@ -412,6 +412,10 @@
         <item quantity="other">Registro copiado · %1$d líneas</item>
     </plurals>
     <string name="integrate_spotify_canvas">Configurar Spotify Canvas</string>
+    <string name="lastfm_setup">Configurar claves de la API de Last.fm</string>
+    <string name="lastfm_setup_hint">Introduce la clave de API y el secreto compartido de last.fm/api/account/create. Cada uno tiene 32 caracteres hexadecimales. Inicia sesión para autorizar este dispositivo.</string>
+    <string name="lastfm_reconnect">Scrobbling en pausa. Configura tus claves y vuelve a conectarte. Se conserva la sesión anterior hasta que inicies sesión correctamente.</string>
+    <string name="lastfm_secret_label">Secreto compartido</string>
     <string name="lastfm_login">Inicio de sesión en Last.fm</string>
     <string name="lastfm_login_description">Inicia sesión con tu cuenta de Last.fm para activar el scrobbling.</string>
     <string name="lastfm_waiting_for_approval">Autoriza a TamsChord en la página de Last.fm y vuelve aquí. Se completará solo.</string>

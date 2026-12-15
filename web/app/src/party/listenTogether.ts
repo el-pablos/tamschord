@@ -36,8 +36,6 @@ import {
  * the server's 45 s grace, so a refresh is invisible to everyone else.
  */
 
-/** Empty only in a dev build run without VITE_PARTY_SERVER_URL; parties then need a custom server. */
-export const DEFAULT_SERVER = sanitizeServerUrl(config.partyServerUrl) ?? '';
 export const MAX_UPCOMING = 25;
 const PING_INTERVAL_MS = 15_000;
 const REPORT_INTERVAL_MS = 10_000;
@@ -121,12 +119,20 @@ export function partySettings(): Settings {
 }
 
 export function savePartySettings(change: Partial<Settings>): void {
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...partySettings(), ...change }));
+  const settings = { ...partySettings(), ...change };
+  if (change.customServer) settings.customServer = requireServer(change.customServer);
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
 }
 
 /** The server parties are made on: the custom one if set, else TamsChord's. */
 export function idleServer(): string {
-  return sanitizeServerUrl(partySettings().customServer) ?? DEFAULT_SERVER;
+  return sanitizeServerUrl(partySettings().customServer || config.partyServerUrl) ?? '';
+}
+
+function requireServer(serverUrl?: string | null): string {
+  const base = serverUrl == null ? idleServer() : sanitizeServerUrl(serverUrl);
+  if (!base) throw new PartyError('bad_server', 'Set a valid HTTPS party server in Listen Together settings.');
+  return base;
 }
 
 // ---- Membership --------------------------------------------------------------------
@@ -176,10 +182,12 @@ async function errorOf(response: Response): Promise<PartyError> {
   );
 }
 
+const partyRequest = { redirect: 'error', credentials: 'omit' } as const;
+
 async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(url, { ...init, headers: { 'Content-Type': 'application/json', ...init.headers } });
+    response = await fetch(url, { ...init, ...partyRequest, headers: { 'Content-Type': 'application/json', ...init.headers } });
   } catch {
     throw new PartyError('unreachable', UNREACHABLE);
   }
@@ -210,9 +218,9 @@ function adoptMembership(base: string, membership: PartyMembership): string {
 }
 
 export async function createParty(options: { maxMembers?: number; autoplayEnabled: boolean }): Promise<string> {
-  if (useParty.getState().code) await leaveParty();
-  const base = idleServer();
   try {
+    const base = requireServer();
+    if (useParty.getState().code) await leaveParty();
     const membership = await request<PartyMembership>(`${base}/api/parties`, {
       method: 'POST',
       body: JSON.stringify({ ...(await identity()), maxMembers: options.maxMembers ?? 5, autoplayEnabled: options.autoplayEnabled }),
@@ -233,7 +241,7 @@ export async function joinParty(rawCode: string, serverUrl?: string | null): Pro
   const code = cleanCode(rawCode);
   if (!code) throw new PartyError('bad_code', `A party code is ${CODE_LENGTH} letters or digits.`);
   refuseIfRecentlyKicked(code);
-  const base = sanitizeServerUrl(serverUrl) ?? idleServer();
+  const base = requireServer(serverUrl);
   const current = useParty.getState();
   if (current.code === code && server === base) return code;
   try {
@@ -255,7 +263,7 @@ export async function previewParty(rawCode: string, serverUrl?: string | null): 
   const code = cleanCode(rawCode);
   if (!code) throw new PartyError('bad_code', `A party code is ${CODE_LENGTH} letters or digits.`);
   refuseIfRecentlyKicked(code);
-  const base = sanitizeServerUrl(serverUrl) ?? idleServer();
+  const base = requireServer(serverUrl);
   try {
     return await request<PartyPreview>(`${base}/api/parties/${code}/preview`);
   } catch (error) {
@@ -268,7 +276,7 @@ export async function previewParty(rawCode: string, serverUrl?: string | null): 
 }
 
 function releaseSlot(base: string, code: string, held: string): Promise<void> {
-  return fetch(`${base}/api/parties/${code}/leave`, { method: 'POST', headers: { Authorization: `Bearer ${held}` } })
+  return fetch(`${base}/api/parties/${code}/leave`, { method: 'POST', ...partyRequest, headers: { Authorization: `Bearer ${held}` } })
     .then(() => undefined)
     .catch(() => undefined);
 }
@@ -292,8 +300,10 @@ export function resumeSession(): void {
   try {
     const saved = JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? 'null') as { code: string; token: string; server: string } | null;
     if (!saved?.code || !saved.token || !saved.server) return;
+    const base = requireServer(saved.server);
+    if (!/^[A-Z0-9]{6}$/.test(saved.code)) return;
     token = saved.token;
-    server = saved.server;
+    server = base;
     useParty.setState({ ...IDLE, code: saved.code, connection: 'connecting' });
     connect();
   } catch {
@@ -457,7 +467,7 @@ async function checkMembership(): Promise<void> {
   const { code } = useParty.getState();
   if (!code || !token || !server) return;
   try {
-    const response = await fetch(`${server}/api/parties/${code}`, { headers: { Authorization: `Bearer ${token}` } });
+    const response = await fetch(`${server}/api/parties/${code}`, { ...partyRequest, headers: { Authorization: `Bearer ${token}` } });
     if (response.status === 401 || response.status === 404) {
       const why = await errorOf(response);
       await leaveParty();

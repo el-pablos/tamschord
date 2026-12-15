@@ -603,6 +603,10 @@
         <item quantity="other">Logg kopierad · %1$d rader</item>
     </plurals>
     <string name="integrate_spotify_canvas">Ställ in Spotify Canvas</string>
+    <string name="lastfm_setup">Konfigurera API-nycklar för Last.fm</string>
+    <string name="lastfm_setup_hint">Ange din API-nyckel och delade hemlighet från last.fm/api/account/create. Båda består av 32 hexadecimala tecken. Logga sedan in för att godkänna enheten.</string>
+    <string name="lastfm_reconnect">Skrobbling är pausad. Konfigurera nycklarna och anslut igen. Din nuvarande session behålls tills inloggningen lyckas.</string>
+    <string name="lastfm_secret_label">Delad hemlighet</string>
     <string name="lastfm_login">Last.fm-inloggning</string>
     <string name="lastfm_login_description">Logga in med ditt Last.fm-konto för att aktivera scrobbling.</string>
     <string name="lastfm_now_playing_subtitle">Uppdatera Last.fm med det du lyssnar på</string>

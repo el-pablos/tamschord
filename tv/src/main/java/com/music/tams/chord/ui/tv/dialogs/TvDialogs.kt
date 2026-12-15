@@ -1181,18 +1181,24 @@ fun TvDiscordDialog(onDismiss: () -> Unit) {
 fun TvScrobbleDialog(onDismiss: () -> Unit) {
     val lastfmEnabled by AppSettings.lastfmEnabled.collectAsState()
     val lastfmUser by AppSettings.lastfmUsername.collectAsState()
+    val lastfmKey by AppSettings.lastfmApiKey.collectAsState()
+    val lastfmSecret by AppSettings.lastfmSecret.collectAsState()
     val listenBrainzEnabled by AppSettings.listenBrainzEnabled.collectAsState()
     val listenBrainzToken by AppSettings.listenBrainzToken.collectAsState()
 
     TvDialog(
         title = "Scrobbling",
-        message = "Connect these on the TamsChord phone app; the TV uses the same accounts.",
+        message = "Scrobbling status on this TV.",
         onDismissRequest = onDismiss,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             TvListRow(
                 title = "Last.fm",
-                value = if (lastfmEnabled && lastfmUser.isNotBlank()) lastfmUser else "Not Connected",
+                value = when {
+                    !lastfmEnabled || lastfmUser.isBlank() -> "Not Connected"
+                    !com.tams.chord.data.scrobbling.LastFM.validKeys(lastfmKey, lastfmSecret) -> "Setup required"
+                    else -> lastfmUser
+                },
                 enabled = false,
                 onClick = {},
             )

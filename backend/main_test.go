@@ -13,30 +13,47 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/KabirSinghBhatia/TamsChord/backend/clock"
-	"github.com/KabirSinghBhatia/TamsChord/backend/config"
-	"github.com/KabirSinghBhatia/TamsChord/backend/presence"
-	"github.com/KabirSinghBhatia/TamsChord/backend/protocol"
+	"github.com/el-pablos/tamschord/backend/clock"
+	"github.com/el-pablos/tamschord/backend/config"
+	"github.com/el-pablos/tamschord/backend/presence"
+	"github.com/el-pablos/tamschord/backend/protocol"
 )
 
 func setupTestServer() *httptest.Server {
 	// Each test server starts with its own party-creation allowance.
 	createLimiter = newIPRateLimiter(time.Minute, config.CreateRatePerMinute, config.RateLimitMaxEntries)
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", handleRoot)
-	mux.HandleFunc("GET /healthz", handleHealthz)
-	mux.HandleFunc("GET /api/time", handleTime)
-	mux.HandleFunc("POST /api/parties", handleCreateParty)
-	mux.HandleFunc("POST /api/parties/{code}/join", handleJoinParty)
-	mux.HandleFunc("GET /api/parties/{code}", handleGetParty)
-	mux.HandleFunc("POST /api/parties/{code}/leave", handleLeaveParty)
-	mux.HandleFunc("POST /api/presence", handlePresence)
-	mux.HandleFunc("GET /api/stats/live", handleLiveStats)
-	mux.HandleFunc("GET /api/stats/live/badge.svg", handleLiveBadge)
-	mux.HandleFunc("GET /invite/{code}", handleInviteLanding)
-	mux.HandleFunc("GET /ws/parties/{code}", handleWebSocket)
+	return httptest.NewServer(routes())
+}
 
-	return httptest.NewServer(corsMiddleware(mux))
+func TestReleaseAppLinks(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		t.Setenv("JAM_ANDROID_APP_LINKS", fmt.Sprint(enabled))
+		ts := setupTestServer()
+		defer ts.Close()
+		res, err := http.Get(ts.URL + "/.well-known/assetlinks.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		if !enabled {
+			if res.StatusCode != http.StatusNotFound {
+				t.Fatal("custom hosts must opt in to app links")
+			}
+			continue
+		}
+		if res.StatusCode != http.StatusOK || res.Header.Get("Content-Type") != "application/json" {
+			t.Fatalf("expected JSON with status 200, got %s", res.Status)
+		}
+		var links []struct {
+			Target struct {
+				Package string `json:"package_name"`
+			}
+		}
+		if err := json.NewDecoder(res.Body).Decode(&links); err != nil || len(links) != 2 ||
+			links[0].Target.Package != "com.tams.chord" || links[1].Target.Package != "com.tams.chord.tv" {
+			t.Fatalf("unexpected release targets: %v %v", links, err)
+		}
+	}
 }
 
 func TestRESTEndpoints(t *testing.T) {
@@ -469,6 +486,44 @@ func TestInviteDeepLinkUsesPublicOrigin(t *testing.T) {
 	}
 	if strings.Contains(content, "server=http%3A") {
 		t.Errorf("Expected no http server URL in deep link, got: %s", content)
+	}
+}
+
+func TestInviteWebAndNativeTargets(t *testing.T) {
+	ts := setupTestServer()
+	defer ts.Close()
+	p, err := store.Create()
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldOrigin, oldAllowed := config.PublicOrigin, config.AllowedOrigins
+	t.Cleanup(func() { config.PublicOrigin, config.AllowedOrigins = oldOrigin, oldAllowed })
+	config.PublicOrigin = "https://party.example.org"
+	config.AllowedOrigins = []string{"https://web.example.org"}
+	t.Setenv("JAM_PUBLIC_PREFIX", "/live")
+	t.Setenv("JAM_WEB_ORIGIN", "https://web.example.org")
+	page := func() string {
+		res, err := http.Get(ts.URL + "/invite/" + p.Code)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var buf bytes.Buffer
+		if _, err := buf.ReadFrom(res.Body); err != nil {
+			t.Fatal(err)
+		}
+		return buf.String()
+	}
+	body := page()
+	query := "?server=" + url.QueryEscape("https://party.example.org/live")
+	for _, prefix := range []string{"tamschord://party/", "intent://party/", "https://web.example.org/invite/"} {
+		if !strings.Contains(body, prefix+p.Code+query) {
+			t.Errorf("missing full base on %s", prefix)
+		}
+	}
+	t.Setenv("JAM_WEB_ORIGIN", "https://unlisted.example.org")
+	if strings.Contains(page(), "unlisted.example.org") {
+		t.Fatal("unapproved web origin")
 	}
 }
 

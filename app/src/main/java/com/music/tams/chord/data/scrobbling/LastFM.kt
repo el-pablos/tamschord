@@ -111,23 +111,22 @@ object LastFM {
         )
     }
 
-    suspend fun getToken() =
+    suspend fun getToken(config: RuntimeConfig = runtimeConfig) =
         runCatching {
             postAndDecode<TokenResponse>(
-                method = "auth.getToken",
+                method = "auth.getToken", config = config,
             )
         }
 
-    suspend fun getSession(token: String) =
+    suspend fun getSession(token: String, config: RuntimeConfig = runtimeConfig) =
         runCatching {
             postAndDecode<Authentication>(
-                method = "auth.getSession",
+                method = "auth.getSession", config = config,
                 extra = mapOf("token" to token),
             )
         }
 
-    fun getAuthUrl(token: String): String {
-        val config = runtimeConfig
+    fun getAuthUrl(token: String, config: RuntimeConfig = runtimeConfig): String {
         return if (config.endpoint == LIBREFM_API_ENDPOINT) {
             "https://libre.fm/api/auth?api_key=${config.apiKey}&token=$token"
         } else {
@@ -230,19 +229,19 @@ object LastFM {
         )
     }
 
+    private val keyFormat = Regex("[0-9a-fA-F]{32}")
+
+    fun validKeys(key: String, secret: String) = keyFormat.matches(key) && keyFormat.matches(secret)
+
     fun initialize(
         apiKey: String,
         secret: String,
-    ) {
-        require(apiKey.isNotBlank() && secret.isNotBlank()) {
+    ): RuntimeConfig {
+        require(validKeys(apiKey, secret)) {
             "Last.fm API credentials are not configured for this build"
         }
-        configure(
-            endpoint = runtimeConfig.endpoint,
-            apiKey = apiKey,
-            secret = secret,
-            sessionKey = runtimeConfig.sessionKey,
-        )
+        // Staged credentials must not replace the active scrobbler before approval.
+        return RuntimeConfig(runtimeConfig.endpoint, apiKey, secret, null)
     }
 
     fun configure(
@@ -292,12 +291,14 @@ object LastFM {
 
     private suspend inline fun <reified T> postAndDecode(
         method: String,
+        config: RuntimeConfig,
         sessionKey: String? = null,
         extra: Map<String, String> = emptyMap(),
     ): T =
         json.decodeFromString(
             postAndRead(
                 method = method,
+                config = config,
                 sessionKey = sessionKey,
                 extra = extra,
             ),
@@ -307,8 +308,8 @@ object LastFM {
         method: String,
         sessionKey: String? = null,
         extra: Map<String, String> = emptyMap(),
+        config: RuntimeConfig = runtimeConfig,
     ): String {
-        val config = runtimeConfig
         val response =
             client.post(config.endpoint) {
                 lastfmParams(

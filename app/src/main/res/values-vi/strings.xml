@@ -432,6 +432,10 @@
         <item quantity="other">Đã sao chép nhật ký · %1$d dòng</item>
     </plurals>
     <string name="integrate_spotify_canvas">Thiết lập Spotify Canvas</string>
+    <string name="lastfm_setup">Thiết lập khóa API Last.fm</string>
+    <string name="lastfm_setup_hint">Nhập khóa API và mã bí mật dùng chung từ last.fm/api/account/create. Mỗi mã gồm 32 ký tự thập lục phân. Sau đó đăng nhập để cấp quyền cho thiết bị này.</string>
+    <string name="lastfm_reconnect">Đã tạm dừng gửi lịch sử nghe. Thiết lập khóa và kết nối lại. Phiên hiện tại được giữ cho đến khi bạn đăng nhập thành công.</string>
+    <string name="lastfm_secret_label">Mã bí mật dùng chung</string>
     <string name="lastfm_login">Đăng nhập Last.fm</string>
     <string name="lastfm_login_description">Đăng nhập bằng tài khoản Last.fm của bạn để bật tính năng scrobbling.</string>
     <string name="lastfm_waiting_for_approval">Cho phép TamsChord trên trang Last.fm rồi quay lại đây. Phần còn lại sẽ tự hoàn tất.</string>

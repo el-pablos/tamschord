@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ServerClock } from './clock';
-import { cleanCode, inviteUrl, parseInvite } from './invite';
+import { cleanCode, inviteUrl, parseInvite, sanitizeServerUrl, webInviteUrl } from './invite';
 import { EMPTY_PLAYBACK, type PartyMember, type PartyQueue, type PartyTrack } from './models';
 import { autoplaySupplierId, detectSingleMove, partyQueueIndexOf, partyUpcomingAfter } from './queueReading';
 
@@ -113,14 +113,56 @@ describe('AutoPlay supplier', () => {
 
 describe('invites', () => {
   it('reads both link shapes and normalises the code', () => {
-    expect(parseInvite('https://tamschord.kushagrasingh.in/invite/ab12cd')).toEqual({ code: 'AB12CD', serverUrl: null });
+    expect(parseInvite('https://tamschord-party.213-163-194-64.sslip.io/invite/ab12cd')).toEqual({ code: 'AB12CD', serverUrl: null });
     expect(parseInvite('tamschord://party/AB12CD?server=jam.example.com')).toEqual({ code: 'AB12CD', serverUrl: 'https://jam.example.com' });
     expect(parseInvite('https://example.com/nope')).toBeNull();
     expect(cleanCode(' ab-12 cd ')).toBe('AB12CD');
   });
 
-  it('links to a custom server’s own invite page', () => {
-    expect(inviteUrl('ab12cd', null)).toBe('https://tamschord.kushagrasingh.in/invite/AB12CD');
+  it('shares the configured Party origin, not the website', async () => {
+    try {
+      vi.stubEnv('VITE_PARTY_SERVER_URL', undefined);
+      vi.resetModules();
+      expect((await import('./invite')).inviteUrl('ab12cd', null)).toBe('');
+      vi.stubEnv('VITE_PARTY_SERVER_URL', 'https://tamschord-party.213-163-194-64.sslip.io');
+      vi.resetModules();
+      expect((await import('./invite')).inviteUrl('ab12cd', null)).toBe('https://tamschord-party.213-163-194-64.sslip.io/invite/AB12CD');
+      vi.stubEnv('VITE_PARTY_SERVER_URL', 'https://other.test/');
+      vi.resetModules();
+      expect((await import('./invite')).inviteUrl('ab12cd', null)).toBe('https://other.test/invite/AB12CD');
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+
+  it('shares the active server even when it differs from settings', () => {
     expect(inviteUrl('AB12CD', 'https://jam.example.com/')).toBe('https://jam.example.com/invite/AB12CD');
+  });
+
+  it('shares a web link on the approved site with the active server, including its path', () => {
+    const link = webInviteUrl('abc123', 'https://JAM.example.com:8443/room-1/v2/');
+    const approved = process.env.TAMSCHORD_SITE_ORIGINS?.split(',')[0] || 'http://localhost:5173';
+    expect(link).toBe(`${new URL(approved).origin}/invite/ABC123?server=https%3A%2F%2Fjam.example.com%3A8443%2Froom-1%2Fv2`);
+    expect(parseInvite(link)).toEqual({ code: 'ABC123', serverUrl: 'https://jam.example.com:8443/room-1/v2' });
+    expect(webInviteUrl('ABC123', null)).toBe('');
+    expect(webInviteUrl('ABC123?x', 'https://jam.example.com')).toBe('');
+    expect(inviteUrl('ABC123?x', 'https://jam.example.com')).toBe('');
+  });
+
+  it('rejects unsafe custom bases instead of copying or silently replacing them', () => {
+    for (const bad of ['http://jam.test', 'ftp://jam.test', 'javascript:alert(1)', '//jam.test', 'https:///jam.test',
+      'https://user@jam.test', 'https://user:pass@jam.test', 'https://@jam.test', 'https://jam.test?',
+      'https://jam.test?k=x', 'https://jam.test#x', 'https://jam.test#', 'jam.test/a/../b', 'jam.test/a/./b',
+      'jam.test/a%2fb', 'jam.test/%2e%2e', 'jam.test/a\\b', 'https://jam.\ntest', 'https://jam.test//path']) {
+      expect(sanitizeServerUrl(bad), bad).toBeNull();
+      expect(inviteUrl('ABC123', bad), bad).toBe('');
+      expect(webInviteUrl('ABC123', bad), bad).toBe('');
+      expect(parseInvite(`https://music.test/invite/ABC123?server=${encodeURIComponent(bad)}`), bad).toBeNull();
+    }
+    expect(parseInvite('https://music.test/invite/ABC123?server=')).toBeNull();
+    expect(parseInvite('https://music.test/invite/ABC123?server=jam.test')).toBeNull();
+    expect(parseInvite('https://music.test/invite/ABC123?server=https://jam.test#frag')).toBeNull();
+    expect(parseInvite('https://music.test/invite/ABC123?server=a.test&server=b.test')).toBeNull();
   });
 });

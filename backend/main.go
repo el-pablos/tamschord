@@ -1,6 +1,7 @@
 package main
 
 import (
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -18,13 +20,13 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/KabirSinghBhatia/TamsChord/backend/clock"
-	"github.com/KabirSinghBhatia/TamsChord/backend/codes"
-	"github.com/KabirSinghBhatia/TamsChord/backend/config"
-	"github.com/KabirSinghBhatia/TamsChord/backend/hub"
-	"github.com/KabirSinghBhatia/TamsChord/backend/party"
-	"github.com/KabirSinghBhatia/TamsChord/backend/presence"
-	"github.com/KabirSinghBhatia/TamsChord/backend/protocol"
+	"github.com/el-pablos/tamschord/backend/clock"
+	"github.com/el-pablos/tamschord/backend/codes"
+	"github.com/el-pablos/tamschord/backend/config"
+	"github.com/el-pablos/tamschord/backend/hub"
+	"github.com/el-pablos/tamschord/backend/party"
+	"github.com/el-pablos/tamschord/backend/presence"
+	"github.com/el-pablos/tamschord/backend/protocol"
 )
 
 var (
@@ -47,11 +49,18 @@ var (
 	}
 )
 
-func main() {
-	go startHeartbeatTicker()
-	go startPresenceSweeper()
+//go:embed deploy/assetlinks.json
+var releaseLinks []byte
 
+func routes() http.Handler {
 	mux := http.NewServeMux()
+	// Self-hosting Party must not delegate a domain to the release apps by default.
+	if os.Getenv("JAM_ANDROID_APP_LINKS") == "true" {
+		mux.HandleFunc("GET /.well-known/assetlinks.json", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.Write(releaseLinks)
+		})
+	}
 
 	// REST endpoints
 	mux.HandleFunc("GET /{$}", handleRoot)
@@ -74,13 +83,18 @@ func main() {
 	// WebSocket endpoint
 	mux.HandleFunc("GET /ws/parties/{code}", handleWebSocket)
 
-	handler := corsMiddleware(mux)
+	return corsMiddleware(mux)
+}
+
+func main() {
+	go startHeartbeatTicker()
+	go startPresenceSweeper()
 
 	addr := fmt.Sprintf("0.0.0.0:%d", config.Port)
 	log.Printf("TamsChord Listen Together (Go) starting on %s...", addr)
 	server := &http.Server{
 		Addr:              addr,
-		Handler:           handler,
+		Handler:           routes(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       20 * time.Second,
 		WriteTimeout:      20 * time.Second,
@@ -629,7 +643,7 @@ type invitePageData struct {
 	DeepLink          string
 	IntentURI         template.URL
 	SafeDeepLink      template.URL
-	ServerOrigin      string
+	WebInvite         string
 	CurrentSongTitle  string
 	CurrentSongArtist string
 	MemberCount       int
@@ -785,6 +799,7 @@ var inviteTemplate = template.Must(template.New("invite").Parse(`<!DOCTYPE html>
                 {{end}}
             </div>
             <a id="joinBtn" href="{{.IntentURI}}" class="btn">Join Party in TamsChord</a>
+            {{if .WebInvite}}<a href="{{.WebInvite}}" class="btn">Join in the web player</a>{{end}}
             <p class="footer-note">
                 Didn’t open automatically? Tap the button above.<br>
                 Don't have TamsChord yet? <a href="https://github.com/el-pablos/TamsChord/releases" target="_blank" rel="noopener">Download it here</a>.
@@ -842,7 +857,11 @@ func requestOrigin(r *http.Request) string {
 
 func handleInviteLanding(w http.ResponseWriter, r *http.Request) {
 	code := codes.Normalise(r.PathValue("code"))
-	origin := requestOrigin(r)
+	origin, err := config.InviteBase(requestOrigin(r))
+	if err != nil {
+		http.Error(w, "Party invite configuration invalid", http.StatusServiceUnavailable)
+		return
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 
 	if len(code) != codes.CodeLength {
@@ -867,6 +886,11 @@ func handleInviteLanding(w http.ResponseWriter, r *http.Request) {
 	deepLink := fmt.Sprintf("tamschord://party/%s?server=%s", url.PathEscape(code), url.QueryEscape(origin))
 	intentURI := fmt.Sprintf("intent://party/%s?server=%s#Intent;scheme=tamschord;end", url.PathEscape(code), url.QueryEscape(origin))
 
+	var webInvite string
+	if web := config.WebOrigin(); web != "" && strings.HasPrefix(config.PublicOrigin, "https://") {
+		webInvite = web + "/invite/" + url.PathEscape(code) + "?server=" + url.QueryEscape(origin)
+	}
+
 	currentSongTitle := ""
 	currentSongArtist := ""
 	p.Lock()
@@ -883,7 +907,7 @@ func handleInviteLanding(w http.ResponseWriter, r *http.Request) {
 		DeepLink:          deepLink,
 		IntentURI:         template.URL(intentURI),
 		SafeDeepLink:      template.URL(deepLink),
-		ServerOrigin:      origin,
+		WebInvite:         webInvite,
 		CurrentSongTitle:  currentSongTitle,
 		CurrentSongArtist: currentSongArtist,
 		MemberCount:       memberCount,

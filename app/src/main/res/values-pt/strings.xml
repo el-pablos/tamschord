@@ -365,6 +365,10 @@
     <string name="song_count_with_duration">%1$s, %2$s</string>
     <string name="song_count_with_hours_minutes">%1$s, %2$s %3$d minutos</string>
     <string name="integrate_spotify_canvas">Configurar o Spotify Canvas</string>
+    <string name="lastfm_setup">Configurar chaves da API do Last.fm</string>
+    <string name="lastfm_setup_hint">Insira a chave da API e o segredo compartilhado de last.fm/api/account/create. Cada um tem 32 caracteres hexadecimais. Entre para autorizar este dispositivo.</string>
+    <string name="lastfm_reconnect">Scrobbling pausado. Configure as chaves e conecte-se novamente. A sessão atual será mantida até a próxima entrada bem-sucedida.</string>
+    <string name="lastfm_secret_label">Segredo compartilhado</string>
     <string name="lastfm_login">Login no Last.fm</string>
     <string name="lastfm_login_description">Faça login com sua conta do Last.fm para ativar o scrobbling.</string>
     <string name="lastfm_waiting_for_approval">Autorize o TamsChord na página do Last.fm e volte aqui. O resto acontece sozinho.</string>

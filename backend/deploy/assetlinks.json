@@ -1,0 +1,26 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.tams.chord",
+      "sha256_cert_fingerprints": [
+        "DE:31:6E:EF:5B:FC:54:03:8F:55:9C:99:0A:37:12:44:4D:79:2A:2D:29:FD:26:D6:9B:30:2E:52:AA:49:44:16"
+      ]
+    }
+  },
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.tams.chord.tv",
+      "sha256_cert_fingerprints": [
+        "DE:31:6E:EF:5B:FC:54:03:8F:55:9C:99:0A:37:12:44:4D:79:2A:2D:29:FD:26:D6:9B:30:2E:52:AA:49:44:16"
+      ]
+    }
+  }
+]

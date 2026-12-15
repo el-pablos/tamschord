@@ -386,6 +386,10 @@
     </plurals>
     <string name="integrate_spotify_canvas">Siapkan Spotify Canvas</string>
     <string name="lastfm_login">Login Last.fm</string>
+    <string name="lastfm_setup">Atur kunci API Last.fm</string>
+    <string name="lastfm_setup_hint">Masukkan kunci API dan shared secret milikmu dari last.fm/api/account/create. Masing-masing terdiri dari 32 karakter heksadesimal. Lalu masuk untuk menghubungkan perangkat ini.</string>
+    <string name="lastfm_reconnect">Scrobbling dijeda. Atur kunci API dan hubungkan ulang. Sesi lama tetap tersimpan sampai kamu berhasil masuk.</string>
+    <string name="lastfm_secret_label">Shared secret</string>
     <string name="lastfm_login_description">Masuk dengan akun Last.fm Anda untuk mengaktifkan scrobbling.</string>
     <string name="lastfm_waiting_for_approval">Izinkan TamsChord di halaman Last.fm, lalu kembali ke sini. Selanjutnya berjalan otomatis.</string>
     <string name="lastfm_continue_in_browser">Lanjutkan ke Last.fm</string>

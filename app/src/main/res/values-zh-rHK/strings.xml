@@ -385,6 +385,10 @@
         <item quantity="other">日誌已複製 · %1$d 行</item>
     </plurals>
     <string name="integrate_spotify_canvas">設定 Spotify Canvas</string>
+    <string name="lastfm_setup">設定 Last.fm API 金鑰</string>
+    <string name="lastfm_setup_hint">輸入從 last.fm/api/account/create 取得的 API 金鑰和共用密鑰。兩者皆為 32 位十六進位字元。接著登入以授權此裝置。</string>
+    <string name="lastfm_reconnect">已暫停提交播放紀錄。請設定金鑰並重新連線。成功登入前會保留目前的工作階段。</string>
+    <string name="lastfm_secret_label">共用密鑰</string>
     <string name="lastfm_login">Last.fm 登入</string>
     <string name="lastfm_login_description">使用你的 Last.fm 賬號登入以啟用 Scrobbling。</string>
     <string name="lastfm_waiting_for_approval">請在 Last.fm 頁面上授權 TamsChord，然後返回此處。其餘步驟會自動完成。</string>

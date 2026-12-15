@@ -40,7 +40,7 @@ class Presence(
     private val platform: PresencePlatform,
     private val installId: String,
     private val endpoint: String = ENDPOINT,
-    private val enabled: Boolean = true,
+    private val enabled: Boolean = endpoint.isNotBlank(),
 ) {
     private val open = MutableStateFlow(false)
     @Volatile private var announced = false
@@ -119,7 +119,7 @@ class Presence(
     }
 
     companion object {
-        const val ENDPOINT = "https://api.tamschord.kushagrasingh.in/api/presence"
+        const val ENDPOINT = ""
         private const val TAG = "Presence"
         private const val DEFAULT_INTERVAL_SEC = 300
         private const val MIN_INTERVAL_SEC = 60

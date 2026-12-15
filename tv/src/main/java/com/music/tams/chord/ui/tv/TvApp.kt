@@ -38,6 +38,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,6 +60,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.media3.session.MediaController
 import com.tams.chord.R
+import com.tams.chord.data.listentogether.JamInviteLink
+import com.tams.chord.data.listentogether.ListenTogether
+import com.tams.chord.data.listentogether.ParsedJamInvite
+import com.tams.chord.ui.tv.components.TvDialog
+import com.tams.chord.ui.tv.components.TvDialogButton
 import com.tams.chord.data.model.BrowseType
 import com.tams.chord.data.settings.TvSettings
 import com.tams.chord.playback.PlayerState
@@ -82,6 +89,7 @@ import com.tams.chord.ui.tv.screens.TvSettingsScreen
 import com.tams.chord.ui.tv.theme.TvGlass
 import com.tams.chord.ui.tv.theme.TvThemeColors
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** The tabs of the top bar. Now Playing is a tab too, but it opens the player rather than a page. */
 enum class TvDestination(val label: String) {
@@ -248,10 +256,59 @@ fun TvApp(
             )
         }
 
+        val invite by JamInviteLink.pending.collectAsState()
         val pendingUpdate = update
-        if (pendingUpdate != null && !updateDismissed && !isRunningSetup && !showAccountDialog) {
-            TvUpdateDialog(update = pendingUpdate, onDismiss = { updateDismissed = true })
+        if (!isRunningSetup && !showAccountDialog && sessionAuthenticated) {
+            val incoming = invite
+            if (incoming != null) {
+                androidx.compose.runtime.key(incoming) {
+                    TvPartyInvite(incoming, signedIn, onSignIn = { showAccountDialog = true })
+                }
+            } else if (pendingUpdate != null && !updateDismissed) {
+                TvUpdateDialog(update = pendingUpdate, onDismiss = { updateDismissed = true })
+            }
         }
+    }
+}
+
+@Composable
+private fun TvPartyInvite(invite: ParsedJamInvite, signedIn: Boolean, onSignIn: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val target = remember(invite) { invite.serverUrl ?: ListenTogether.effectiveIdleServerBase() }
+    var busy by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    val dismiss = { if (!busy) JamInviteLink.handled() }
+    TvDialog(
+        title = "${stringResource(R.string.listen_together)} · ${invite.code}",
+        message = listOfNotNull(
+            target,
+            if (!signedIn) stringResource(R.string.listen_together_sign_in_footer) else null,
+            failure,
+        ).joinToString("\n"),
+        onDismissRequest = dismiss,
+    ) {
+        TvDialogButton(
+            text = stringResource(if (signedIn) R.string.listen_together_join_action else R.string.sign_in),
+            enabled = !busy && target.isNotBlank(),
+            onClick = {
+                if (!signedIn) onSignIn() else {
+                    busy = true
+                    scope.launch {
+                        try {
+                            when (val result = ListenTogether.switchPartyWithRecovery(target, invite.code)) {
+                                is ListenTogether.SwitchPartyResult.Success ->
+                                    if (JamInviteLink.pending.value == invite) JamInviteLink.handled()
+                                is ListenTogether.SwitchPartyResult.TargetFailedRecovered -> failure = result.targetError
+                                is ListenTogether.SwitchPartyResult.TargetFailedNoParty -> failure = result.targetError
+                            }
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }
+            },
+        )
+        TvDialogButton(text = stringResource(R.string.cancel), onClick = dismiss, initialFocus = true)
     }
 }
 

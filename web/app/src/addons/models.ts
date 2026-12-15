@@ -58,7 +58,7 @@ export interface AddonManifest {
   settings: AddonSetting[];
   /** `allowDownloads`; the desktop app has no downloads, but it is kept with the source. */
   downloadsAllowed: boolean;
-  /** `tamschordAuth`: every request has to carry addon auth's token and proof. */
+  /** `tamschordAuth`: every request has to carry addon auth’s token and proof. */
   requiresTamsChordAuth: boolean;
 }
 

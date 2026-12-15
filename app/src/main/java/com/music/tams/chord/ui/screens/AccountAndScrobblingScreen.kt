@@ -53,6 +53,9 @@ fun AccountAndScrobblingScreen(
     modifier: Modifier = Modifier,
 ) {
     val lastfmEnabled by AppSettings.lastfmEnabled.collectAsStateWithLifecycle()
+    val apiKey by AppSettings.lastfmApiKey.collectAsStateWithLifecycle()
+    val secret by AppSettings.lastfmSecret.collectAsStateWithLifecycle()
+    val keysReady = com.tams.chord.data.scrobbling.LastFM.validKeys(apiKey, secret)
     val lastfmUsername by AppSettings.lastfmUsername.collectAsStateWithLifecycle()
     val lastfmSessionKey by AppSettings.lastfmSessionKey.collectAsStateWithLifecycle()
     val lastfmScrobbleEnabled by AppSettings.lastfmScrobbleEnabled.collectAsStateWithLifecycle()
@@ -213,16 +216,18 @@ fun AccountAndScrobblingScreen(
                 SettingsRow(
                     icon = SfIcons.History,
                     title = "Last.fm",
-                    subtitle = if (lastfmSessionKey.isNotBlank()) {
-                        stringResource(R.string.signed_in_as, lastfmUsername)
+                    subtitle = if (!keysReady) {
+                        stringResource(if (lastfmSessionKey.isBlank()) R.string.lastfm_setup else R.string.lastfm_reconnect)
+                    } else if (lastfmSessionKey.isNotBlank()) {
+                        stringResource(R.string.signed_in_as, lastfmUsername) + " · " + stringResource(R.string.lastfm_setup)
                     } else {
                         stringResource(R.string.tap_to_sign_in)
                     },
                     trailing = {
                         IosSwitch(
-                            checked = lastfmEnabled,
+                            checked = keysReady && lastfmEnabled && lastfmSessionKey.isNotBlank(),
                             onCheckedChange = { checked ->
-                                if (checked && lastfmSessionKey.isBlank()) {
+                                if (checked && (!keysReady || lastfmSessionKey.isBlank())) {
                                     onOpenLastfmLogin()
                                 } else {
                                     AppSettings.setLastfmEnabled(checked)
@@ -230,19 +235,24 @@ fun AccountAndScrobblingScreen(
                             },
                         )
                     },
-                    onClick = {
-                        if (lastfmSessionKey.isNotBlank()) {
+                    onClick = onOpenLastfmLogin,
+                )
+                if (lastfmSessionKey.isNotBlank()) {
+                    RowDivider()
+                    SettingsRow(
+                        icon = SfIcons.History,
+                        title = "Last.fm · ${stringResource(R.string.sign_out)}",
+                        onClick = {
+                            AppSettings.setLastfmEnabled(false)
                             AppSettings.setLastfmSessionKey("")
                             AppSettings.setLastfmUsername("")
-                            AppSettings.setLastfmEnabled(false)
                             AppSettings.setLastfmScrobbleEnabled(false)
                             AppSettings.setLastfmNowPlaying(false)
-                        } else {
-                            onOpenLastfmLogin()
-                        }
-                    },
-                )
-                if (lastfmEnabled && lastfmSessionKey.isNotBlank()) {
+                            com.tams.chord.data.scrobbling.LastFM.sessionKey = null
+                        },
+                    )
+                }
+                if (keysReady && lastfmEnabled && lastfmSessionKey.isNotBlank()) {
                     RowDivider()
                     SettingsRow(
                         icon = SfIcons.GraphicEq,
@@ -340,7 +350,7 @@ fun AccountAndScrobblingScreen(
                 }
             }
 
-            if (lastfmEnabled && lastfmSessionKey.isNotBlank()) {
+            if (keysReady && lastfmEnabled && lastfmSessionKey.isNotBlank()) {
                 SettingsGroup(header = stringResource(R.string.scrobble_timing)) {
                     SliderRow(
                         icon = SfIcons.Tune,

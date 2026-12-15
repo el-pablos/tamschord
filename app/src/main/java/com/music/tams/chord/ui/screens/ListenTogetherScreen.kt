@@ -88,6 +88,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.tams.chord.R
+import com.tams.chord.data.listentogether.JamInviteLink
 import com.tams.chord.data.listentogether.ListenTogether
 import com.tams.chord.data.listentogether.PartyActivity
 import com.tams.chord.data.listentogether.PartyMember
@@ -245,7 +246,7 @@ fun ListenTogetherScreen(
         val targetServer = inviteServer?.trim()?.trimEnd('/')
 
         if (!targetServer.isNullOrBlank()) {
-            if (!targetServer.equals(activeServer, ignoreCase = true)) {
+            if (JamInviteLink.needsSwitchConfirmation(targetServer, activeServer, customServer)) {
                 pendingServerSwitchInvite = code to targetServer
                 return@LaunchedEffect
             }
@@ -268,7 +269,7 @@ fun ListenTogetherScreen(
     }
 
     pendingServerSwitchInvite?.let { (codeToJoin, serverToSet) ->
-        val isSwitchToOfficial = serverToSet.isBlank()
+        val isSwitchToOfficial = serverToSet.isBlank() || serverToSet == ListenTogether.defaultServer
         AlertDialog(
             onDismissRequest = {
                 pendingServerSwitchInvite = null
@@ -309,7 +310,7 @@ fun ListenTogetherScreen(
                         // Same next step as any other invite: the confirm
                         // sheet, not an immediate join. This dialog is only
                         // consent to talk to a different server at all.
-                        openPartyPreview(toJoin, toSet.ifBlank { null })
+                        openPartyPreview(toJoin, toSet.ifBlank { ListenTogether.defaultServer })
                         onInviteHandled()
                     },
                 ) {

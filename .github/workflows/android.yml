@@ -10,11 +10,15 @@ permissions:
 
 jobs:
   build-prod-release:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
+    env:
+      LISTEN_TOGETHER_SERVER: ${{ vars.VITE_PARTY_SERVER_URL || 'https://tamschord-party.213-163-194-64.sslip.io' }}
 
     steps:
     - name: Checkout Repository
       uses: actions/checkout@v4
+      with:
+        persist-credentials: false
 
     - name: Set up JDK 17
       uses: actions/setup-java@v4
@@ -23,18 +27,36 @@ jobs:
         distribution: 'temurin'
         cache: gradle
 
+    - name: Check if self-hosted
+      id: selfhosted
+      run: |
+        if test -d /opt/sdk; then
+          echo "skip-sdk=true" >> "$GITHUB_OUTPUT"
+          echo "ANDROID_HOME=/opt/sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=/opt/sdk" >> "$GITHUB_ENV"
+        fi
+
     - name: Install Android SDK and build tools
+      if: steps.selfhosted.outputs.skip-sdk != 'true'
       uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
       with:
         cmdline-tools-version: '11076708'
         packages: 'platforms;android-36 platforms;android-37.0 build-tools;35.0.0 ndk;27.0.12077973 cmake;3.22.1'
 
     - name: Test release signing setup
-      run: python3 .github/tests/test_release_signing.py
+      run: python3 -B -m unittest discover -s .github/tests -v
 
     - name: Run production unit tests
       id: unit-tests
-      run: ./gradlew testProdReleaseUnitTest :shared:jvmTest :sharedUi:jvmTest --no-parallel --max-workers=2
+      env:
+        LIVE_TESTS: '1'
+      run: |
+        if test -d /opt/sdk; then
+          ./gradlew testProdReleaseUnitTest :shared:jvmTest :sharedUi:jvmTest --no-parallel --max-workers=1 --continue --rerun-tasks -Dorg.gradle.jvmargs="-Xmx2112m -XX:MaxMetaspaceSize=512m -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError"
+        else
+          ./gradlew testProdReleaseUnitTest :shared:jvmTest :sharedUi:jvmTest --no-parallel --max-workers=2 --continue --rerun-tasks
+        fi
+        python3 .github/scripts/verify_android_artifacts.py --tests
 
     - name: Upload unit test results
       if: ${{ !cancelled() && (steps.unit-tests.outcome == 'success' || steps.unit-tests.outcome == 'failure') }}
@@ -56,11 +78,13 @@ jobs:
 
     - name: Build Signed Prod Release APK
       env:
-        ADDON_AUTH_SERVER: ${{ secrets.ADDON_AUTH_SERVER }}
-        LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
-        LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
-        LISTEN_TOGETHER_SERVER: ${{ secrets.LISTEN_TOGETHER_SERVER }}
-      run: ./gradlew assembleProdRelease
+        ADDON_AUTH_SERVER: ${{ vars.TAMSCHORD_ADDON_AUTH_URL }}
+      run: |
+        if test -d /opt/sdk; then
+          ./gradlew assembleProdRelease --max-workers=1 -Dorg.gradle.jvmargs="-Xmx2112m -XX:MaxMetaspaceSize=512m -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError"
+        else
+          ./gradlew assembleProdRelease
+        fi
 
     - name: Verify release signatures before upload
       shell: bash
@@ -75,6 +99,9 @@ jobs:
             [[ "$actual" == "$expected" ]] || { echo "Unexpected signer: $apk"; exit 1; }
           done
         done
+
+    - name: Verify package versions, links, companion APK and JNI exports
+      run: python3 .github/scripts/verify_android_artifacts.py
 
     - name: Upload APK Artifact
       uses: actions/upload-artifact@v4

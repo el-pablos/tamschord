@@ -8,9 +8,9 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/KabirSinghBhatia/TamsChord/backend/clock"
-	"github.com/KabirSinghBhatia/TamsChord/backend/codes"
-	"github.com/KabirSinghBhatia/TamsChord/backend/config"
+	"github.com/el-pablos/tamschord/backend/clock"
+	"github.com/el-pablos/tamschord/backend/codes"
+	"github.com/el-pablos/tamschord/backend/config"
 )
 
 // PartyError represents an error with an HTTP status code and wire error code.

@@ -143,21 +143,6 @@ object AppUpdateChecker {
     }
 
     /**
-     * One release carries the phone app and the TV app, each as a universal
-     * APK plus per-ABI splits:
-     *
-     *     TamsChord-v1.8.apk     TamsChord-v1.8_arm64-v8a.apk     ...
-     *     TamsChordTV-v1.8.apk   TamsChordTV-v1.8_arm64-v8a.apk   ...
-     *
-     * so this app's APKs are the ones named with its own
-     * [BuildConfig.UPDATE_APK_PREFIX] — "TamsChord-" never matches a TV file,
-     * since the prefix ends at the hyphen. The universal build (no `_ABI`
-     * suffix) is taken first, as it installs anywhere; failing that, the split
-     * for this device's ABI. A release with neither leaves
-     * [UpdateInfo.apkUrl] null and the UI falls back to opening the releases
-     * page.
-     */
-    /**
      * Pick this device's APK: its own ABI split first, then the universal file.
      * Every asset's published digest and size travel with it so the download
      * can be verified before the installer sees it.
@@ -189,7 +174,8 @@ object AppUpdateChecker {
                 ?.let { return it }
         }
         return apks.firstOrNull { asset ->
-            asset.name.substringBeforeLast('.').substringAfter(prefix).none { it == '_' }
+            val name = asset.name.substringBeforeLast('.').drop(prefix.length)
+            '_' !in name || name.endsWith("_universal", ignoreCase = true)
         }
     }
 

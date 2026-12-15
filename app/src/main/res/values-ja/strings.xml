@@ -385,6 +385,10 @@
         <item quantity="other">ログをコピーしました · %1$d行</item>
     </plurals>
     <string name="integrate_spotify_canvas">Spotify Canvasを設定</string>
+    <string name="lastfm_setup">Last.fm の API キーを設定</string>
+    <string name="lastfm_setup_hint">last.fm/api/account/create で取得した API キーと共有シークレットを入力してください。どちらも 32 桁の 16 進数です。次にログインしてこの端末を認証してください。</string>
+    <string name="lastfm_reconnect">スクロブルは一時停止中です。キーを設定して再接続してください。ログインに成功するまで現在のセッションは保持されます。</string>
+    <string name="lastfm_secret_label">共有シークレット</string>
     <string name="lastfm_login">Last.fmログイン</string>
     <string name="lastfm_login_description">Last.fmアカウントでログインするとスクロブリングが有効になります。</string>
     <string name="lastfm_waiting_for_approval">Last.fm のページで TamsChord を許可してから、ここに戻ってください。あとは自動で完了します。</string>

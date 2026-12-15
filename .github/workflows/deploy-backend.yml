@@ -1,46 +1,32 @@
-name: Deploy backend
+name: Prepare Party backend
 
 on:
-  push:
-    branches: [main]
-    paths: ['backend/**', '.github/workflows/deploy-backend.yml']
   workflow_dispatch:
 
-concurrency:
-  group: deploy-backend
-  cancel-in-progress: false
+permissions:
+  contents: read
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@v5
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
-      - run: go vet ./... && go test ./...
-        working-directory: backend
-
-  deploy:
-    needs: test
-    runs-on: ubuntu-latest
-    steps:
-      - name: Deploy to the Oracle VM
-        env:
-          KEY: ${{ secrets.ORACLE_DEPLOY_KEY }}
-          HOST: ${{ secrets.ORACLE_HOST }}
-          KNOWN_HOSTS: ${{ secrets.ORACLE_KNOWN_HOSTS }}
-        run: |
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
-          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-          # The key is pinned to /usr/local/sbin/tamschord-deploy on the VM.
-          ssh -i ~/.ssh/deploy deploy@"$HOST"
-      - name: Health check
-        run: |
-          for i in $(seq 1 12); do
-            curl -fsS https://listen-together.tamschord.local/healthz && exit 0
-            sleep 5
-          done
-          exit 1
+      - run: go vet ./...
+      - run: go test -race -count=1 ./...
+      - run: go build -trimpath -o party-server . && sha256sum party-server > party.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: party-linux-amd64-${{ github.sha }}
+          path: |
+            backend/party.sha256
+            backend/party-server
+          if-no-files-found: error

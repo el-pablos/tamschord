@@ -5,6 +5,7 @@ import com.tams.chord.data.scrobbling.ScrobbleDelivery
 import com.tams.chord.data.scrobbling.ScrobbleOutbox
 import com.tams.chord.data.scrobbling.ScrobbleProvider
 import com.tams.chord.data.scrobbling.ScrobbleStore
+import com.tams.chord.data.scrobbling.ScrobbleRetry
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -67,6 +68,27 @@ class ScrobbleOutboxTest {
         maxAttempts = maxAttempts,
         jitter = { 0L },
     )
+
+    @Test
+    fun `missing Last fm keys pause delivery without deleting listens or blocking other accounts`() = runTest {
+        val store = FakeStore()
+        val pending = box(store, maxAttempts = 1)
+        pending.enqueue(event())
+        pending.enqueue(event(provider = ScrobbleProvider.LISTENBRAINZ, account = "listenbrainz:b"))
+        val accounts = setOf("lastfm:alice", "listenbrainz:b")
+        val ready = ScrobbleRetry.readyAccounts(pending, accounts, "lastfm:alice", false)
+        assertEquals(setOf("listenbrainz:b"), ready)
+        val pass = pending.drain(ready) { ScrobbleDelivery.Sent }
+        assertEquals(1, pass.sent)
+        assertEquals(1, pass.remaining)
+        val restored = box(store)
+        assertEquals(0, restored.snapshot().single().attempts)
+        val resumed = ScrobbleRetry.readyAccounts(restored, accounts, "lastfm:alice", true)
+        assertEquals(1, restored.drain(resumed) { ScrobbleDelivery.Sent }.sent)
+        restored.enqueue(event())
+        ScrobbleRetry.readyAccounts(restored, setOf("lastfm:bob"), "lastfm:bob", false)
+        assertEquals(0, restored.pendingCount())
+    }
 
     @Test
     fun `a sent listen leaves the queue`() =

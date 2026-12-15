@@ -31,6 +31,19 @@ func TestGetOrigin(t *testing.T) {
 	}
 }
 
+func TestInvitePublicBase(t *testing.T) {
+	t.Setenv("JAM_PUBLIC_PREFIX", "/live/music/")
+	if got, err := InviteBase("https://party.example.org"); err != nil || got != "https://party.example.org/live/music" {
+		t.Fatalf("base = %q, err = %v", got, err)
+	}
+	for _, bad := range []string{"//other.org", "live", "/a/..", "/%2e%2e", "/a//b", "/foo?bar", "/a#b", "/a b"} {
+		t.Setenv("JAM_PUBLIC_PREFIX", bad)
+		if _, err := InviteBase("https://party.example.org"); err == nil {
+			t.Errorf("accepted invalid prefix %q", bad)
+		}
+	}
+}
+
 func TestGetInt(t *testing.T) {
 	t.Setenv("TAMSCHORD_TEST_INT", "")
 	if got := getInt("TAMSCHORD_TEST_INT", 7); got != 7 {

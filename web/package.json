@@ -11,7 +11,7 @@
     "dev:ext": "pnpm --filter @tamschord/extension dev",
     "dev:ext:firefox": "pnpm --filter @tamschord/extension dev:firefox",
     "build": "pnpm -r build",
-    "build:site": "pnpm --filter @tamschord/extension package && pnpm --filter @tamschord/app build",
+    "build:site": "pnpm --filter @tamschord/extension package && pnpm --filter @tamschord/app build && node extension/scripts/publish-to-site.mjs --verify app/dist/downloads && node --test extension/scripts/distribution.test.mjs",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "fixtures": "node scripts/capture-fixtures.mjs"

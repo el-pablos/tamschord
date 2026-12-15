@@ -1,9 +1,11 @@
 package config
 
 import (
+	"errors"
 	"log"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -56,11 +58,30 @@ func getOrigin(key string) string {
 		return ""
 	}
 	u, err := url.Parse(val)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
-		log.Printf("%s %q is not an http(s) origin; ignoring", key, val)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Path != "" || strings.ContainsAny(val, "?#") || u.User != nil {
+		log.Printf("%s is not an http(s) origin; ignoring", key)
 		return ""
 	}
 	return val
+}
+
+var invitePrefix = regexp.MustCompile(`^(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)+$`)
+
+// JAM_PUBLIC_PREFIX is the path stripped by the reverse proxy, not a second origin.
+func InviteBase(origin string) (string, error) {
+	prefix := strings.TrimSuffix(os.Getenv("JAM_PUBLIC_PREFIX"), "/")
+	if prefix != "" && !invitePrefix.MatchString(prefix) {
+		return "", errors.New("invalid JAM_PUBLIC_PREFIX")
+	}
+	return origin + prefix, nil
+}
+
+func WebOrigin() string {
+	origin := getOrigin("JAM_WEB_ORIGIN")
+	if strings.HasPrefix(origin, "https://") && IsAllowedOrigin(origin) {
+		return origin
+	}
+	return ""
 }
 
 // IsAllowedOrigin deliberately does not support a wildcard. Browser clients

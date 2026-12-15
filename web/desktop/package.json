@@ -1,17 +1,18 @@
 {
   "name": "@tamschord/desktop",
   "private": true,
-  "version": "1.10.0",
+  "version": "1.10.5",
   "description": "TamsChord for Windows, macOS and Linux",
   "author": "Tamas",
-  "homepage": "https://tamschord.in",
+  "homepage": "https://github.com/el-pablos/TamsChord",
+  "license": "GPL-3.0-only",
   "main": "out/main.cjs",
   "scripts": {
     "build": "node scripts/build.mjs",
     "build:app": "node scripts/build.mjs --with-app",
     "start": "node scripts/build.mjs && electron .",
     "dev": "node scripts/build.mjs && electron . --dev",
-    "dist": "node scripts/build.mjs --with-app && electron-builder --publish never",
+    "dist": "node scripts/build.mjs --package && electron-builder --publish never",
     "typecheck": "tsc -p .",
     "test": "vitest run --passWithNoTests",
     "icon": "node scripts/icon.mjs"

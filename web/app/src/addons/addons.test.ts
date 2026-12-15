@@ -111,6 +111,14 @@ describe('manifest switches and keys', () => {
     expect(parseManifest({ id: 'a', tamschordAuth: '1' }).requiresTamsChordAuth).toBe(true);
   });
 
+  it('keeps the original auth requirement even if the fork flag is false', () => {
+    // The fork never opts in on another protocol's flag.
+    expect(parseManifest({ bitchordAuth: '1', tamschordAuth: false }).requiresTamsChordAuth).toBe(false);
+    expect(parseManifest({ bitchordAuth: true }).requiresTamsChordAuth).toBe(false);
+    expect(parseManifest({ bitchordAuth: false, tamschordAuth: true }).requiresTamsChordAuth).toBe(true);
+    expect(parseManifest({ bitchordAuth: 0 }).requiresTamsChordAuth).toBe(false);
+  });
+
   it('round-trips an addon row key, ids with separators included', () => {
     const key = trackKey('cfg-1', 'tidal:58990515::x');
     expect(parseTrackKey(key)).toEqual({ configId: 'cfg-1', trackId: 'tidal:58990515::x' });
