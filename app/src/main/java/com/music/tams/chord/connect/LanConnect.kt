@@ -621,8 +621,10 @@ object LanConnect {
     private fun dispatch(from: String, message: ConnectMessage) {
         if (!_enabled.value || _paired.value.none { it.id == from }) return
         if (ListenTogether.state.value.inParty && (message is Load || message is Control || message is Release)) return
-        if (message is Load && (message.index !in message.tracks.indices || message.tracks.any { !isPortable(it.id) })) return
-        if (message is Queue && ((message.tracks.isNotEmpty() && message.index !in message.tracks.indices) || message.tracks.any { !isPortable(it.id) })) return
+        if (message is State && message.track?.let { !isPortable(it.id) } == true) return
+        if (message is Control && message.id?.let { !isPortable(it) } == true) return
+        if (message is Load && !validWindow(message.tracks, message.index)) return
+        if (message is Queue && message.tracks.isNotEmpty() && !validWindow(message.tracks, message.index)) return
         when (message) {
             is State -> {
                 updatePeer(from) { it.copy(state = message, stateAt = android.os.SystemClock.elapsedRealtime()) }
@@ -705,7 +707,7 @@ object LanConnect {
                     if (QueueShuffle.enabled.value != on) c.toggleShuffle()
                 }
                 "jump" -> {
-                    val wanted = control.index?.let { windowStart + it }
+                    val wanted = control.index?.let(windowIndices::getOrNull)
                     val at = when {
                         wanted != null && wanted in 0 until c.mediaItemCount &&
                             c.getMediaItemAt(wanted).mediaId == control.id -> wanted
@@ -730,8 +732,8 @@ object LanConnect {
     private var lastSent: State? = null
     private var lastSentAt = 0L
     private var lastQueueIds: List<String>? = null
-    /** Where the last [Queue] sent starts in the player's queue. */
-    private var windowStart = 0
+    /** Wire positions map back to the real queue, including gaps for skipped local files. */
+    private var windowIndices = emptyList<Int>()
 
     /** The session's own controller, connecting (and so starting the service) if it has to. Main thread. */
     private fun withController(block: (MediaController) -> Unit) {
@@ -834,11 +836,11 @@ object LanConnect {
         val c = controller?.takeIf { it.isConnected } ?: return
         if (sessions.isEmpty()) return
         val remote = speaker?.active == true || CastController.state.value.casting || WearBridge.watchOutput.value.active
-        val item = c.currentMediaItem
+        val item = c.currentMediaItem?.takeIf { isPortable(it.mediaId) }
         val now = android.os.SystemClock.elapsedRealtime()
         val state = State(
             active = !remote && item != null,
-            playing = !remote && c.playWhenReady && c.playbackState != Player.STATE_ENDED,
+            playing = !remote && item != null && c.playWhenReady && c.playbackState != Player.STATE_ENDED,
             buffering = c.playbackState == Player.STATE_BUFFERING,
             ended = c.playbackState == Player.STATE_ENDED,
             track = item?.toSong()?.toConnect(),
@@ -868,7 +870,8 @@ object LanConnect {
         if (!queue && !force) return
         val count = c.mediaItemCount
         val current = c.currentMediaItemIndex
-        if (count == 0 || current < 0 || remote) {
+        if (item == null || current !in 0 until count || remote) {
+            windowIndices = emptyList()
             if (lastQueueIds != emptyList<String>() && !remote) {
                 lastQueueIds = emptyList()
                 sessions.values.forEach { it.send(Queue(emptyList(), 0)) }
@@ -877,12 +880,14 @@ object LanConnect {
         }
         val start = (current - ConnectProtocol.QUEUE_BEHIND).coerceAtLeast(0)
         val end = (current + ConnectProtocol.QUEUE_AHEAD).coerceAtMost(count - 1)
-        val items = (start..end).map { c.getMediaItemAt(it) }
-        val ids = items.map { it.mediaId } + "@${current - start}"
+        windowIndices = portableIndices(start..end) { c.getMediaItemAt(it).mediaId }
+        val index = windowIndices.indexOf(current)
+        if (index < 0) return
+        val items = windowIndices.map(c::getMediaItemAt)
+        val ids = items.map { it.mediaId } + "@$index"
         if (ids != lastQueueIds || force) {
             lastQueueIds = ids
-            windowStart = start
-            val queue = Queue(items.map { it.toSong().toConnect() }, current - start)
+            val queue = Queue(items.map { it.toSong().toConnect() }, index)
             sessions.values.forEach { it.send(queue) }
         }
     }
@@ -931,7 +936,6 @@ internal fun Song.toConnect() = ConnectTrack(
     album = albumName,
     albumId = albumId,
     durationMs = durationText?.let(::parseDurationMs),
-    thumbnail = thumbnailUrl,
     explicit = isExplicit == true,
     video = isVideo,
 )
@@ -940,7 +944,7 @@ internal fun ConnectTrack.toSong() = Song(
     videoId = id,
     title = title,
     artist = artist,
-    thumbnailUrl = thumbnail,
+    thumbnailUrl = null,
     durationText = durationMs?.let(::formatDuration),
     artistId = artistId,
     albumId = albumId,
@@ -965,4 +969,12 @@ internal fun formatDuration(ms: Long): String {
 }
 
 /** A YouTube video id: the only kind of track the desktop app can play by itself. */
-internal fun isPortable(id: String): Boolean = Regex("^[A-Za-z0-9_-]{11}$").matches(id)
+private val catalogueId = Regex("^[A-Za-z0-9_-]{11}$")
+internal fun isPortable(id: String): Boolean = catalogueId.matches(id)
+
+internal fun portableIndices(range: IntRange, id: (Int) -> String): List<Int> =
+    range.filter { isPortable(id(it)) }
+
+internal fun validWindow(tracks: List<ConnectTrack>, index: Int): Boolean =
+    index in tracks.indices && tracks.size <= ConnectProtocol.QUEUE_BEHIND + ConnectProtocol.QUEUE_AHEAD + 1 &&
+        tracks.all { isPortable(it.id) }

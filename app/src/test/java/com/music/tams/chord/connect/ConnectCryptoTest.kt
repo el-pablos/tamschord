@@ -1,5 +1,6 @@
 package com.tams.chord.connect
 
+import com.tams.chord.data.model.Song
 import java.math.BigInteger
 import java.security.KeyFactory
 import java.security.KeyPair
@@ -81,6 +82,21 @@ class ConnectCryptoTest {
         assertEquals(3_723_000L, parseDurationMs("1:02:03"))
         assertEquals("3:45", formatDuration(225_000L))
         assertEquals("1:02:03", formatDuration(3_723_000L))
+    }
+
+    @Test
+    fun `a mixed queue keeps both copies of a song without exposing local paths`() {
+        val copy = Song("ab_123-XYZ9", "Song", "Singer", "file:///private/cover.png")
+        val local = copy.copy(videoId = "file:///private/song.mp3", title = "Private file")
+        val list = listOf(local, copy, local, copy)
+        assertEquals(listOf(1, 3), portableIndices(0..3) { list[it].videoId })
+        assertEquals(listOf(3), portableIndices(2..3) { list[it].videoId })
+        assertTrue(validWindow(listOf(copy.toConnect(), copy.toConnect()), 1))
+        assertFalse(validWindow(listOf(local.toConnect()), 0))
+        assertFalse(validWindow(listOf(copy.toConnect()), 1))
+        assertFalse(validWindow(List(172) { copy.toConnect() }, 0))
+        assertNull(copy.toConnect().thumbnail)
+        assertNull(copy.toConnect().copy(thumbnail = "file:///private/file").toSong().thumbnailUrl)
     }
 
     @Test
