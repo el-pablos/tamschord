@@ -6,19 +6,19 @@
 
 <p align="center">
   Music player untuk Android, Wear OS, Android TV, dan desktop/web.<br/>
-  AutoMix DJ engine, Karaoke stem separation, Listen Together Party, Android Auto, dan bit-perfect audio.
+  AutoMix, Karaoke, Listen Together, Android Auto, dan Connect untuk mengendalikan pemutar desktop dari HP.
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Kotlin-multiplatform-purple?logo=kotlin" alt="Kotlin" />
   <img src="https://img.shields.io/badge/Android-API%2026+-green?logo=android" alt="Android" />
   <img src="https://img.shields.io/badge/Jetpack%20Compose-Material3-blue?logo=jetpackcompose" alt="Compose" />
-  <img src="https://img.shields.io/badge/tests-3829%20passed-brightgreen" alt="tests" />
+  <a href="https://github.com/el-pablos/tamschord/actions/workflows/check.yml"><img src="https://github.com/el-pablos/tamschord/actions/workflows/check.yml/badge.svg?branch=main" alt="Status tes di main" /></a>
   <img src="https://img.shields.io/badge/license-GPL--3.0-red" alt="license" />
 </p>
 
 <p align="center">
-  <strong>Versi 1.10.5</strong> · versionCode 47 · Min SDK 26 · compileSdk 37 · AGP 8.10.1
+  <strong>Versi kode 1.11.0</strong> · versionCode 48 · Min SDK 26 · compileSdk 37 · AGP 8.10.1
 </p>
 
 <p align="center">
@@ -30,9 +30,9 @@
 
 ## 📖 Tentang Projek
 
-TamsChord itu music player Android yang dibangun dari nol karena capek bayar langganan Spotify Premium tiap bulan. Mending bikin app sendiri yang gratis tapi fiturnya nggak kalah — bahkan lebih lengkap di beberapa hal.
+TamsChord adalah pemutar musik open source untuk HP Android, Wear OS, Android TV, web dan desktop. Lu bisa pakai aplikasi ini buat dengerin koleksi lokal, mengatur antrean saat berkendara, latihan nyanyi, atau berbagi sesi dengar bareng teman. Satu repository menyimpan kode aplikasi, backend Party, ekstensi dan alat build. Versi yang sudah bisa diunduh selalu tercantum di [GitHub Releases](https://github.com/el-pablos/tamschord/releases/latest).
 
-App ini stream musik dari YouTube Music (gratis), plus JioSaavn, Apple Music catalogue, Spotify import, dan file lokal. Dibangun pakai Kotlin + Jetpack Compose + native C++ + ONNX Runtime untuk AI audio processing di perangkat.
+Aplikasi Android memakai Kotlin dan Jetpack Compose. Mesin audio menggabungkan Media3, kode native C++ dan ONNX Runtime. Pemisahan vokal diproses di perangkat. Akses katalog, akun, lirik dan impor playlist tetap bergantung pada layanan yang lu pilih dan hak akses yang tersedia.
 
 Fitur unik yang jarang ada di player lain:
 - 🎤 **Karaoke** — pisah lagu jadi 4 stem (vocals, drums, bass, other) on-device pakai SCNet model
@@ -43,14 +43,41 @@ Fitur unik yang jarang ada di player lain:
 - 🔒 **Proxy support** — HTTP/SOCKS5 dengan per-source override
 - 🔄 **Auto-updater** — resume download, SHA-256 verification, Range request
 
-100% gratis. Tanpa akun berbayar. Tanpa iklan. Tanpa tracking.
+Aplikasi ini gratis dan tanpa iklan bawaan. Layanan pihak ketiga punya kebijakan sendiri. Lu nggak perlu login untuk membuka koleksi lokal.
+
+## Perubahan di 1.11.0
+
+Kalau lu pernah download lagu dari katalog, ikon hati sekarang tetap mengikuti akun selama lu login. File musik lokal, salinan dari WebDAV atau SMB, dan unduhan dari sumber eksternal tetap memakai daftar suka di perangkat. Saat logout, lagu katalog yang tersimpan lokal bisa memakai daftar perangkat. Perubahan ini menentukan daftar mana yang dibaca, bukan memindahkan isi daftar atau menyinkronkan semua lagu lokal ke akun.
+
+Pada pemutaran direct, tautan audio kadang nggak punya ekstensi. Player perlu membedakan file audio biasa dari manifest HLS atau DASH sebelum membuka stream. Kalau jenisnya sudah diketahui, pemutar menyiapkan ulang sumber dengan MIME yang sesuai dan mempertahankan posisi. Penanda pada URI mencegah pemutaran berulang kali masuk ke jalur pemulihan yang sama. Pergantian kualitas juga memakai jenis stream ketika menguji kandidat audio berikutnya.
+
+Di pemutar layar penuh, lu bisa memilih sampul potret saat artwork memenuhi layar. Pilihan **Sampul 4:3** mengatur tinggi gambar menjadi empat per tiga dari lebarnya; gambar persegi bisa terpotong di sisi kiri dan kanan. Opsi ini mati secara default. Ikon antrean juga menampilkan status shuffle, repeat dan AutoPlay tanpa harus membuka daftar lagu. Untuk bahasa Persia, antarmuka memakai Vazirmatn supaya huruf sambung tidak terpisah karena jarak antarhuruf.
+
+### Connect atau Listen Together?
+
+Pakai **Connect** kalau lu mau memindahkan playback ke komputer di rumah. Pakai **Listen Together** buat mendengarkan musik bersama orang lain, termasuk teman yang berada di jaringan berbeda. Connect memakai jaringan lokal dan perlu aplikasi desktop yang mendukung protokol yang sama. Tab browser biasa tidak menggantikan aplikasi desktop. Daftar APK di GitHub juga bukan installer desktop.
+
+```mermaid
+flowchart LR
+    HP[Ponsel] <-->|Pairing dan kontrol LAN| PC[Desktop]
+    HP -->|Sinkronisasi Party| Server[Server Party]
+    Server <-->|Status dan antrean| Teman[Peserta lain]
+    HP -->|Pilih output| L[Speaker lokal, Cast atau Wear]
+```
+
+1. Hubungkan HP dan komputer ke jaringan pribadi yang sama. Buka pengaturan **Hubungkan ke PC** dan aktifkan visibilitas HP saat diperlukan. Fitur ini mati secara default dan tidak mengaktifkan penerima Connect di TV.
+2. Aktifkan Connect pada aplikasi desktop yang kompatibel. Pilih ponsel yang benar dan cocokkan enam digit di kedua layar. Tolak permintaan kalau nama perangkat tidak lu kenal atau kodenya berbeda.
+3. Pilih komputer sebagai output dan putar lagu katalog yang tersedia di kedua perangkat. Saat ganti output, cek indikator pemutar aktif sebelum mengatur volume. Sambungan yang putus bisa membuat aplikasi perlu menyamakan kembali posisi lagu.
+4. Kalau komputer dipakai bersama, lupakan perangkat setelah selesai. Mematikan visibilitas menghentikan koneksi, sedangkan melupakan pasangan mencabut izin untuk tersambung kembali. Setelah pindah HP, lakukan pairing dari awal.
+
+Connect mengirim informasi pemutaran dan sebagian antrean, bukan menyalin seluruh pustaka lu. Desktop perlu bisa membuka lagu dengan identitas katalog yang sama. File lokal, tautan penyimpanan pribadi dan trek yang khusus tersedia lewat addon tidak otomatis bisa berpindah ke PC. Ponsel tidak membagikan daftar URL addon saat pairing. Kunci pasangan disimpan secara terenkripsi; kalau penyimpanan aman di HP tidak tersedia, Connect tidak diaktifkan.
 
 ## ✨ Fitur Lengkap
 
 ### Streaming & Playback
 - Multi-source: YouTube Music, JioSaavn, Apple Music, Spotify, local files
 - Audio quality otomatis sampai lossless FLAC/ALAC 24-bit
-- Bit-perfect USB DAC output (bypass Android audio mixer)
+- Output langsung ke USB DAC pada Android yang mendukungnya. Ini berbeda dari mode eksklusif Windows.
 - DSD/DST native playback tanpa konversi PCM
 - Exclusive audio mode buat latency terendah
 - LoopMix — loop seamless section lagu
@@ -59,7 +86,7 @@ Fitur unik yang jarang ada di player lain:
 - Keep screen on setting
 - Codec settings untuk Bluetooth audio
 
-### Karaoke (BARU di v1.10.4)
+### Karaoke
 - On-device stem separation: pisah lagu jadi vocals, drums, bass, other
 - Pakai SCNet ONNX model (`model_stems_scnet_q8.onnx`, 26 MB)
 - 4 slider independent buat tiap stem
@@ -82,7 +109,7 @@ Fitur unik yang jarang ada di player lain:
 - Spatial audio: widen stereo tracks
 - Thermal monitoring: auto-cool saat perangkat overheating
 
-### Android Auto (BARU di v1.10.4)
+### Android Auto
 - Empat tab utama: Library, Liked, Quick Picks, Recent
 - Voice search dan playback resumption
 - Artwork yang dioptimasi buat layar mobil (CarArtwork provider)
@@ -104,16 +131,16 @@ Fitur unik yang jarang ada di player lain:
 - App Links autoVerify dengan `assetlinks.json`
 - Backend Go + WebSocket, in-memory (no database needed)
 
-### Proxy & Networking (BARU di v1.10.4)
+### Proxy & Networking
 - HTTP dan SOCKS5 proxy support
 - Per-source proxy override
 - Proxy config: host, port, username, password
 - Credentials redacted dari logs
 - Fail-closed: proxy mati → request gagal, bukan leak ke direct
-- Cleartext policy: HTTP lokal diizinkan via kode, bukan manifest global
+- Pakai HTTPS untuk server publik. Koneksi perangkat lokal dan addon tertentu punya kebutuhan jaringan yang berbeda.
 - Addon URL codec: base64 sharing format (obfuscation, bukan encryption)
 
-### In-App Updater (IMPROVED di v1.10.4)
+### In-App Updater
 - Cek GitHub Releases terbaru saat cold launch
 - Resume download: HTTP Range request, 206/416 handling
 - Retry dengan growing delay untuk transient errors
@@ -121,7 +148,7 @@ Fitur unik yang jarang ada di player lain:
 - Verify ukuran + SHA-256 setelah download selesai
 - Package guard: blok APK dengan package name berbeda
 - Universal APK fallback: benar saat tidak ada ABI match
-- Semua URL point ke `github.com/el-pablos/tamschord`
+- Selalu periksa URL dan penerbit sebelum mengizinkan Android memasang pembaruan. Pilih APK yang sesuai perangkat, bukan APK debug.
 
 ### Lirik
 - 12+ sumber: YouTube, Musixmatch, Genius, LRCLib, Kugou, Megalobiz, BiniLyrics, SimpMusic, PaxSenix, Unison, BetterLyrics, LyricsPlus
@@ -142,7 +169,7 @@ Fitur unik yang jarang ada di player lain:
 - WebDAV cloud sync
 - Google Drive backup
 
-### Home Customization (BARU di v1.10.4)
+### Home Customization
 - Custom Home layout (HomeLayoutDialog)
 - Speed Dial shelf
 - Hide/show chips, moods, top picks, home videos
@@ -158,8 +185,8 @@ Fitur unik yang jarang ada di player lain:
 - Web app + browser extension
 - Desktop (Electron)
 
-### Multi-language (18 bahasa)
-English, Indonesia, Deutsch, Español, Français, עברית, हिन्दी, Italiano, 日本語, 한국어, Polski, Português, Русский, Svenska (BARU), ไทย, Tiếng Việt, 中文 (简体), 中文 (繁體)
+### Bahasa antarmuka (20 pilihan)
+English, Indonesia, Deutsch, Español, فارسی, Français, עברית, हिन्दी, Italiano, 日本語, 한국어, Polski, Português, Русский, Svenska, ไทย, Türkçe, Tiếng Việt, 中文 (简体), 中文 (繁體).
 
 ## 🏗️ Arsitektur Projek
 
@@ -203,7 +230,7 @@ tamschord/
 │   ├── scripts/            # PrepareReleaseSigning.java
 │   └── tests/              # test_release_signing.py
 ├── docs/                   # PROXY.md, web-app-build-prompt.md
-└── build.gradle.kts        # Root build config (version 46/1.10.4)
+└── build.gradle.kts        # Versi bersama untuk HP, TV dan Wear OS
 ```
 
 ### Arsitektur Diagram
@@ -388,28 +415,29 @@ Langkah CI:
 2. Test signing setup (validasi keystore + secrets via Java helper)
 3. Unit test: `testProdReleaseUnitTest :shared:jvmTest :sharedUi:jvmTest`
 4. Prepare keystore dari GitHub secrets
-5. Build: `assembleProdRelease` (4 ABI Phone + 4 ABI TV + Wear)
+5. Build `assembleProdRelease`: tiga ABI dan satu universal untuk HP, tiga ABI dan satu universal untuk TV, serta satu Wear OS.
 6. Verify signature tiap APK dengan apksigner (SHA-256 certificate check)
-7. Upload artefak
+7. Periksa ID paket, versi, library native, domain undangan dan kesamaan APK Wear. Upload artefak ke Actions. Tahap ini belum menerbitkan release publik.
 
 Signing secrets:
 - `KEYSTORE_BASE64` — keystore dalam base64
 - `KEYSTORE_PASSWORD` — password keystore
 - `KEY_ALIAS` — alias key
 - `KEY_PASSWORD` — password key
-- `LISTEN_TOGETHER_SERVER` — URL backend Party
+
+Untuk Party, `LISTEN_TOGETHER_SERVER` adalah konfigurasi build, bukan kunci signing. Workflow memakai `VITE_PARTY_SERVER_URL` atau alamat default proyek. Jangan menaruh password, token ataupun file keystore di Git.
 
 ### Build Lokal
 
 ```bash
 git clone https://github.com/el-pablos/tamschord.git
 cd tamschord
-echo "sdk.dir=/path/to/android-sdk" > local.properties
-echo "LISTEN_TOGETHER_SERVER=https://your-party-server" >> local.properties
+# Set ANDROID_HOME ke SDK lokal. Isi local.properties hanya bila dibutuhkan.
+export LISTEN_TOGETHER_SERVER=https://your-party-server
 chmod +x gradlew
 
 # Test
-./gradlew testProdReleaseUnitTest :shared:jvmTest :sharedUi:jvmTest
+LIVE_TESTS=1 ./gradlew testDevDebugUnitTest testProdReleaseUnitTest :shared:jvmTest :sharedUi:jvmTest --no-parallel --max-workers=1 --continue
 
 # Build
 ./gradlew assembleProdRelease
@@ -425,107 +453,84 @@ chmod +x gradlew
 ```bash
 cd backend
 go build ./...
-go test ./...
-go run .  # listens on :1933
+go vet ./...
+go test -count=1 ./...
+go test -race -count=1 ./...
+go run .  # PORT default 8000, dengarkan hanya di lingkungan pengembangan yang aman
 ```
 
 ### Web
 
 ```bash
 cd web
-pnpm install
-pnpm -r test      # 282 test passed
-pnpm -r typecheck # 4 workspace OK
-pnpm -r build
+pnpm install --frozen-lockfile
+pnpm test
+pnpm typecheck
+pnpm build:site
+pnpm --filter @tamschord/desktop build:app
 ```
 
 ## 🧪 Testing
 
-CI menjalankan **2.080 unit test** dengan **0 failure**:
+Jalankan tes dari akar repository dengan JDK 17 dan SDK yang sesuai. Perintah di bagian build mencakup dua varian Android, shared dan sharedUi. Gunakan `LIVE_TESTS=1`: pengujian lirik menghubungi layanan Genius sungguhan. Kalau hasilnya HTTP 403, periksa XML kasus pengujian dan koneksi runner; jangan mengubah assertion atau menganggap tes yang dilewati sebagai kelulusan.
 
-| Module | Tests | Coverage |
-|--------|-------|----------|
-| Android app | 1.800+ | playback, karaoke, proxy, playlist, android auto, queue, update |
-| Shared | 200+ | innertube, proxy, karaoke DSP, stem cut, vocal cut, model |
-| Shared UI | 20+ | haptics, player platform |
-| Web app | 268 | karaoke DSP, masks, discord button, addons, party |
-| Web desktop | 10 | electron |
-| Web shared | 4 | bridge |
-| Backend Go | 15+ | party state, queue management, leave cleanup |
+- **Ponsel, TV dan Wear:** jalankan `testDevDebugUnitTest` dan `testProdReleaseUnitTest`. Cek jumlah testcase, error, failure dan skipped di `build/test-results` masing-masing modul. `UP-TO-DATE` tanpa laporan yang sesuai bukan bukti tes baru.
+- **Shared dan UI:** jalankan `:shared:jvmTest` serta `:sharedUi:jvmTest`. Vektor `web/fixtures/karaoke-vectors.json` dipakai bersama. Jangan menyalin hanya folder Android saat menyiapkan workspace untuk tes JVM.
+- **Perangkat Android:** `app/src/androidTest` berisi tes media session, Android Auto, artwork, antrean dan benchmark. Jalankan terpisah dari unit test. Beberapa skenario Auto butuh akun uji dengan riwayat dan setidaknya dua lagu yang disukai. Pengukuran Karaoke memerlukan model lokal serta berkas audio yang bisa didekode sepanjang minimal 45 detik. Jangan memakai akun produksi di runner publik.
+- **Backend:** jalankan build, vet, pengujian biasa dan race detector. Untuk diagnosis tambahan, `backend/tools/jam_probe.py` mencoba mengisi antrean sampai penuh dan mengirim perintah saat hanya host yang boleh mengontrol. Kode `queue_full` dan `host_only` berarti server menolak permintaan tersebut. Periksa antrean sesudahnya; server tidak boleh membuang lagu lama atau mengizinkan peserta mengambil alih sesi terkunci.
+- **Web dan desktop:** install dengan lockfile yang sama, jalankan typecheck dan tes, baru build. Tes browser, proses utama Electron dan ekstensi punya cakupan berbeda. Periksa origin yang diizinkan, unduhan ekstensi dan perilaku saat server Party belum diatur.
 
-1 test di-skip: `GeniusTest.live` (butuh akses jaringan ke Genius API).
+Sebelum menerbitkan APK, bandingkan ID paket, versi, ABI dan sertifikat dengan rilis sebelumnya. Uji pemilihan aset untuk Android lama memakai nama persis yang akan tampil di GitHub, termasuk APK universal tanpa akhiran ABI. Simpan dulu semua file sebagai draft. Periksa checksum dan ketersediaan tiga model audio, baru ubah release menjadi publik. Pengguna bisa melihat versi baru segera setelah status publik berubah, jadi jangan menerbitkan halaman kosong sambil menunggu upload selesai.
 
-## 📊 Statistik Repo
+## 📊 Statistik repo
 
-```
-Commits:        31
-Files:          1.758
-Kotlin:         888 file / 258.659 baris
-TypeScript:     288 file
-XML:            173 file
-C/C++:          42 file
-Go:             18 file
-Gradle:         7 file
-Java:           3 file
-Python:         6 file
-Shell:          6 file
-Total size:     135 MB
-Tags:           v1.10.1, v1.10.2, v1.10.3, v1.10.4
-License:        GPL-3.0
-```
+[![Status build Android](https://github.com/el-pablos/tamschord/actions/workflows/android.yml/badge.svg?branch=main)](https://github.com/el-pablos/tamschord/actions/workflows/android.yml)
+[![Status web](https://github.com/el-pablos/tamschord/actions/workflows/web.yml/badge.svg?branch=main)](https://github.com/el-pablos/tamschord/actions/workflows/web.yml)
+![Ukuran repo](https://img.shields.io/github/repo-size/el-pablos/tamschord)
+![Commit terbaru](https://img.shields.io/github/last-commit/el-pablos/tamschord)
 
-### Distribusi Bahasa
-
-```
-Kotlin      ████████████████████████████████  888 file
-TypeScript  ██████████                       288 file
-XML         ██████                           173 file
-C/C++       ██                                42 file
-Go          █                                 18 file
-Gradle      █                                  7 file
-Python      █                                  6 file
-Shell       █                                  6 file
-Java        █                                  3 file
-```
+Lihat [aktivitas pengembangan](https://github.com/el-pablos/tamschord/commits/main/), [statistik bahasa](https://api.github.com/repos/el-pablos/tamschord/languages) dan [hasil workflow](https://github.com/el-pablos/tamschord/actions). Status setiap build berlaku untuk commit yang tercantum di run tersebut. Untuk membandingkan rilis, gunakan commit tag masing-masing alih-alih mengandalkan angka dari branch yang sudah bergerak.
 
 ## 📥 Download
 
-[**TamsChord v1.10.5**](https://github.com/el-pablos/tamschord/releases/tag/v1.10.5) · `versionCode 47`
+[**Unduh rilis stabil terbaru**](https://github.com/el-pablos/tamschord/releases/latest) · [Riwayat rilis](https://github.com/el-pablos/tamschord/releases)
 
-**Sudah pakai v1.10.4?** Kalau **Download Now** tadi malah membuka GitHub, tutup aplikasi sepenuhnya lalu buka lagi. Kalau perlu, pilih **Paksa berhenti** di info aplikasi Android. Jangan hapus data. Pilih **Unduh Sekarang**, tunggu unduhan selesai, lalu pilih **Pasang Sekarang** dan konfirmasi di Android. Kalau Android meminta izin instalasi dari TamsChord, beri izin, kembali ke aplikasi, lalu pilih **Pasang Sekarang** lagi.
+**Kalau lu masih pakai v1.10.4 atau v1.10.5**, jangan uninstall dan jangan hapus data. Saat rilis baru sudah terbit, tutup dan buka lagi aplikasi agar updater memeriksa rilis. Pilih **Unduh Sekarang**, tunggu verifikasi, lalu **Pasang Sekarang**. Android tetap meminta persetujuan. Kalau diminta izin pemasangan dari TamsChord, beri izin dan kembali ke aplikasi. Instalasi bukan proses diam-diam.
 
-**Sudah pakai v1.10.5?** File APK tetap sama. Yang berubah cuma nama file di GitHub Releases dan ketersediaan model audio. Nggak perlu instal ulang.
+Kalau aplikasi lama membuka browser, cek daftar aset di halaman rilis. Jangan pasang APK TV di HP atau sebaliknya. Kalau Android menolak tanda tangan atau versi, hentikan proses dan periksa sumber instalasi sebelumnya. Menghapus aplikasi untuk memaksa pemasangan bisa ikut menghapus koleksi unduhan dan pengaturan.
 
 ### HP dan Android TV
 
-Pilih satu APK untuk perangkat lu. Kalau belum tahu arsitekturnya, pakai **Universal**. Untuk kebanyakan HP Android modern, pilih ARM64. APK TV dan HP beda paket.
+Pilih satu APK. `vX.Y.Z` di tabel adalah nomor versi pada [rilis stabil](https://github.com/el-pablos/tamschord/releases/latest). Untuk kebanyakan HP modern pilih ARM64; kalau tidak yakin, pakai Universal. HP dan TV memakai ID paket berbeda.
 
-| Perangkat | Arsitektur | APK | Ukuran |
-|---|---|---|---:|
-| HP | ARM 64-bit | [`TamsChord-v1.10.5_arm64-v8a.apk`](https://github.com/el-pablos/tamschord/releases/download/v1.10.5/TamsChord-v1.10.5_arm64-v8a.apk) | 46,4 MiB |
-| HP | ARM 32-bit | [`TamsChord-v1.10.5_armeabi-v7a.apk`](https://github.com/el-pablos/tamschord/releases/download/v1.10.5/TamsChord-v1.10.5_armeabi-v7a.apk) | 40,0 MiB |
-| HP | x86_64 | [`TamsChord-v1.10.5_x86_64.apk`](https://github.com/el-pablos/tamschord/releases/download/v1.10.5/TamsChord-v1.10.5_x86_64.apk) | 48,8 MiB |
-| HP | Universal | [`TamsChord-v1.10.5.apk`](https://github.com/el-pablos/tamschord/releases/download/v1.10.5/TamsChord-v1.10.5.apk) | 82,3 MiB |
-| Android TV | ARM 64-bit | [`TamsChordTV-v1.10.5_arm64-v8a.apk`](https://github.com/el-pablos/tamschord/releases/download/v1.10.5/TamsChordTV-v1.10.5_arm64-v8a.apk) | 36,3 MiB |
-| Android TV | ARM 32-bit | [`TamsChordTV-v1.10.5_armeabi-v7a.apk`](https://github.com/el-pablos/tamschord/releases/download/v1.10.5/TamsChordTV-v1.10.5_armeabi-v7a.apk) | 30,7 MiB |
-| Android TV | x86_64 | [`TamsChordTV-v1.10.5_x86_64.apk`](https://github.com/el-pablos/tamschord/releases/download/v1.10.5/TamsChordTV-v1.10.5_x86_64.apk) | 38,3 MiB |
-| Android TV | Universal | [`TamsChordTV-v1.10.5.apk`](https://github.com/el-pablos/tamschord/releases/download/v1.10.5/TamsChordTV-v1.10.5.apk) | 68,5 MiB |
+| Perangkat | Arsitektur | Nama file di daftar aset |
+|---|---|---|
+| HP | ARM 64-bit | `TamsChord-vX.Y.Z_arm64-v8a.apk` |
+| HP | ARM 32-bit | `TamsChord-vX.Y.Z_armeabi-v7a.apk` |
+| HP | x86_64 | `TamsChord-vX.Y.Z_x86_64.apk` |
+| HP | Universal | `TamsChord-vX.Y.Z.apk` |
+| Android TV | ARM 64-bit | `TamsChordTV-vX.Y.Z_arm64-v8a.apk` |
+| Android TV | ARM 32-bit | `TamsChordTV-vX.Y.Z_armeabi-v7a.apk` |
+| Android TV | x86_64 | `TamsChordTV-vX.Y.Z_x86_64.apk` |
+| Android TV | Universal | `TamsChordTV-vX.Y.Z.apk` |
 
 ### Wear OS
 
-[`TamsChordWear-v1.10.5.apk`](https://github.com/el-pablos/tamschord/releases/download/v1.10.5/TamsChordWear-v1.10.5.apk) (4,3 MiB). Aplikasi HP juga sudah menyertakan APK jam yang sama.
+Cari `TamsChordWear-vX.Y.Z.apk` di [daftar aset](https://github.com/el-pablos/tamschord/releases/latest). Build rilis ponsel juga menyertakan pendamping Wear dan checksum. Versi, ID paket dan penandatangan harus sesuai agar jam dan HP bisa berkomunikasi.
 
 ### Model audio
 
 Aplikasi mengunduh model yang diperlukan dari GitHub saat fitur dipakai. Kalau unduhan sempat gagal, coba lagi dari pengaturan fitur. Model yang sudah tersimpan nggak perlu diunduh ulang.
 
-- [`model_beat_this_final0_q8.onnx`](https://github.com/el-pablos/tamschord/releases/download/v1.10.5/model_beat_this_final0_q8.onnx) (22,1 MiB) — AutoMix: deteksi ketukan.
-- [`model_vocals_umxhq_int8.onnx`](https://github.com/el-pablos/tamschord/releases/download/v1.10.5/model_vocals_umxhq_int8.onnx) (8,6 MiB) — AutoMix: deteksi vokal.
-- [`model_stems_scnet_q8.onnx`](https://github.com/el-pablos/tamschord/releases/download/v1.10.5/model_stems_scnet_q8.onnx) (25,6 MiB) — Karaoke: pisahkan vokal dan instrumen dengan SCNet.
+- [`model_beat_this_final0_q8.onnx`](https://github.com/el-pablos/tamschord/releases/latest/download/model_beat_this_final0_q8.onnx) (22,1 MiB) — AutoMix: deteksi ketukan.
+- [`model_vocals_umxhq_int8.onnx`](https://github.com/el-pablos/tamschord/releases/latest/download/model_vocals_umxhq_int8.onnx) (8,6 MiB) — AutoMix: deteksi vokal.
+- [`model_stems_scnet_q8.onnx`](https://github.com/el-pablos/tamschord/releases/latest/download/model_stems_scnet_q8.onnx) (25,6 MiB) — Karaoke: pisahkan vokal dan instrumen dengan SCNet.
 
 ## 📸 Screenshots
 
 ### Web / Desktop
+
+Galeri berikut merekam tampilan web pada versi 1.10.5. Beberapa tampilan diambil tanpa login atau saat offline. Ini bukan bukti uji aplikasi Android atau hasil pengujian perangkat untuk versi berikutnya.
 
 | Home | Search | Library |
 |------|--------|---------|
@@ -559,9 +564,30 @@ Aplikasi mengunduh model yang diperlukan dari GitHub saat fitur dipakai. Kalau u
 |-------------|-----------------|-----------|
 | ![Invite](docs/screenshots/invite-ABC123.png) | ![Desktop](docs/screenshots/settings-desktop.png) | ![Extension](docs/screenshots/extension.png) |
 
-### Phone / Android Auto / Wear OS / TV
+<details>
+<summary>Riwayat, rekomendasi, halaman offline dan diagnostik</summary>
 
-> Screenshot Android native menyusul. Download APK dari [Releases](https://github.com/el-pablos/tamschord/releases/latest) buat lihat langsung.
+![Tampilan 404](docs/screenshots/404.png)
+
+![Tampilan album offline](docs/screenshots/album-offline.png)
+
+![Tampilan artist offline](docs/screenshots/artist-offline.png)
+
+![Tampilan debug](docs/screenshots/debug.png)
+
+![Tampilan library made for you](docs/screenshots/library-made-for-you.png)
+
+![Tampilan library recent](docs/screenshots/library-recent.png)
+
+![Tampilan playlist offline](docs/screenshots/playlist-offline.png)
+
+![Tampilan spotify playlist offline](docs/screenshots/spotify-playlist-offline.png)
+
+</details>
+
+### HP, Android Auto, Wear OS dan TV
+
+Pilih APK sesuai perangkat lewat [halaman rilis](https://github.com/el-pablos/tamschord/releases/latest). Tampilan dan pilihan output bergantung pada perangkat, izin serta sumber musik.
 
 ## 📈 Versi
 
@@ -572,23 +598,13 @@ Aplikasi mengunduh model yang diperlukan dari GitHub saat fitur dipakai. Kalau u
 | v1.10.3 | 45 | CI/CD signing, upstream sync 06b6585 |
 | v1.10.4 | 46 | Karaoke, Android Auto, proxy, updater, upstream sync 84e796c |
 | v1.10.5 | 47 | Perbaikan menyeluruh: Party sync, Last.fm scrobble, WebDAV, Genius lyrics, CI split tes/build |
+| v1.11.0 | 48 | Perbaikan stream DASH/HLS, like, sampul potret, bahasa Persia dan Connect |
 
-## 🔒 Privacy
+## 🔒 Privasi
 
-```
-❌ No ads
-❌ No tracking / analytics
-❌ No data collection
-❌ No account required (guest mode available)
+Lu bisa membuka koleksi lokal tanpa login. Kalau memilih layanan online, permintaan katalog, login, pemutaran, lirik, scrobbling dan impor akan dikirim ke layanan yang dipilih. Saat mengikuti Party, nama tampilan, antrean dan status pemutaran perlu dibagikan ke server dan peserta. Jangan memasukkan identitas sensitif ke nickname atau membagikan tautan undangan secara terbuka.
 
-✅ Open source (GPL-3.0)
-✅ All data stays on device
-✅ Login opsional
-✅ Self-hostable backend
-✅ Party pseudonyms untuk privacy
-✅ Rejoin token di Keystore (ga di plaintext)
-✅ Proxy credentials redacted dari logs
-```
+Kredensial login dan data pairing bukan bagian dari source code. File pengaturan Connect serta kunci pasangan dikecualikan dari backup Android dan transfer perangkat. Sebelum menyerahkan komputer atau ponsel ke orang lain, putuskan koneksi dan hapus pasangan dari pengaturan. Mengganti nama perangkat saja tidak mencabut akses. Jangan sertakan cookie, URL privat, kunci API, bearer token maupun kode pairing di laporan bug.
 
 ## 🛠️ Customization
 
@@ -605,7 +621,7 @@ Edit `app/src/main/res/values/themes.xml` dan `sharedUi/src/commonMain/` buat ga
 Taruh model di `app/src/main/assets/`, load pakai ONNX Runtime di playback layer. Upload model ke GitHub Release dengan prefix `model_`.
 
 ### Deploy Party Server
-Backend Go bisa di-deploy ke VPS atau lokal. Set env vars: `JAM_TRUST_PROXY=true`, `JAM_PUBLIC_ORIGIN=https://your-domain`.
+Backend Go dapat dijalankan secara lokal atau di VPS. Set `JAM_PUBLIC_ORIGIN` ke alamat HTTPS yang lu kelola. Aktifkan `JAM_TRUST_PROXY` hanya bila layanan memang berada di balik reverse proxy tepercaya yang mengatur ulang header IP dan backend tidak bisa diakses langsung dari internet.
 
 ## 🔧 Troubleshooting
 
@@ -651,7 +667,7 @@ Project ini di-derive dari BitChord dengan modifikasi signifikan:
 - Custom update channel
 - Versi dan rilis independen
 
-Attribusi upstream tetap dipertahankan sesuai lisensi GPL-3.0.
+Atribusi dan lisensi upstream tetap dipertahankan. Font Vazirmatn disertakan sesuai [SIL Open Font License](licenses/Vazirmatn-OFL.txt).
 
 ---
 
@@ -659,7 +675,7 @@ Attribusi upstream tetap dipertahankan sesuai lisensi GPL-3.0.
 
 **TamsChord** — *Gratis, open source, tanpa drama* 🎵
 
-Dibuat untuk semua yang capek bayar langganan musik bulanan.
+Simpan data login dan kunci signing hanya di lingkungan milik lu.
 
 [Download](https://github.com/el-pablos/tamschord/releases/latest) · [Releases](https://github.com/el-pablos/tamschord/releases) · [Issues](https://github.com/el-pablos/tamschord/issues)
 
