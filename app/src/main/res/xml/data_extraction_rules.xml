@@ -20,6 +20,8 @@
         <exclude domain="sharedpref" path="tamschord_bounded_context.xml" />
         <exclude domain="sharedpref" path="tamschord_party_queue_stash.xml" />
         <!-- Party pseudonym key and party server/token/device identity: session state. -->
+        <exclude domain="sharedpref" path="tamschord_connect.xml" />
+        <exclude domain="sharedpref" path="tamschord_connect_secure.xml" />
         <exclude domain="sharedpref" path="tamschord_party_secret.xml" />
         <exclude domain="sharedpref" path="tamschord_party_secret_plain.xml" />
         <exclude domain="sharedpref" path="tamschord_listen_together.xml" />
@@ -45,6 +47,8 @@
         <exclude domain="sharedpref" path="tamschord_bounded_context.xml" />
         <exclude domain="sharedpref" path="tamschord_party_queue_stash.xml" />
         <!-- Party pseudonym key and party server/token/device identity: session state. -->
+        <exclude domain="sharedpref" path="tamschord_connect.xml" />
+        <exclude domain="sharedpref" path="tamschord_connect_secure.xml" />
         <exclude domain="sharedpref" path="tamschord_party_secret.xml" />
         <exclude domain="sharedpref" path="tamschord_party_secret_plain.xml" />
         <exclude domain="sharedpref" path="tamschord_listen_together.xml" />

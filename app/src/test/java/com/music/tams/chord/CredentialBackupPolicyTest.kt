@@ -16,6 +16,8 @@ class CredentialBackupPolicyTest {
         "tamschord_addon_auth.xml",
         "tamschord_addon_auth_secure.xml",
         "tamschord_listen_together.xml",
+        "tamschord_connect.xml",
+        "tamschord_connect_secure.xml",
         "tamschord_party_secret.xml",
         "tamschord_party_secret_plain.xml",
     )
