@@ -3304,6 +3304,8 @@ private fun TamsChordApp(
                             )
                         } else if (pageRoute == AppRoute.WearOs) {
                             WearOsScreen(contentPadding = listPadding)
+                        } else if (pageRoute == AppRoute.Connect) {
+                            com.tams.chord.ui.screens.ConnectScreen(contentPadding = listPadding)
                         } else if (pageRoute == AppRoute.DriveBackup) {
                             DriveBackupScreen(
                                 contentPadding = listPadding,
@@ -3379,6 +3381,7 @@ private fun TamsChordApp(
                                 onSources = { navigator.push(AppRoute.Sources) },
                                 onListenTogether = { navigator.push(AppRoute.ListenTogether) },
                                 onWearOs = { navigator.push(AppRoute.WearOs) },
+                                onConnect = { navigator.push(AppRoute.Connect) },
                                 onSpotifyCanvasAuth = { showSpotifyCanvasAuth = true },
                                 onAppLanguage = { showAppLanguage = true },
                                 onEditSignatureApi = { editingSignatureApi = true },
@@ -4087,6 +4090,7 @@ private fun TamsChordApp(
                         AppRoute.Sources -> stringResource(R.string.sources)
                         AppRoute.ListenTogether -> stringResource(R.string.listen_together)
                         AppRoute.WearOs -> stringResource(R.string.wear_os_page_title)
+                        AppRoute.Connect -> stringResource(R.string.connect_to_pc)
                         AppRoute.DriveBackup -> stringResource(R.string.drive_backup_title)
                         AppRoute.DriveDevices -> stringResource(R.string.drive_devices_title)
                         AppRoute.Equalizer -> stringResource(R.string.equalizer)
@@ -6280,6 +6284,21 @@ private fun TamsChordApp(
                     choosingSourceQuality = null
                 },
                 onDismiss = { choosingSourceQuality = null },
+            )
+        }
+
+        // A PC on this network asking to pair (TamsChord Connect): both screens
+        // show the same six digits, and the listener says whether they match.
+        val connectPairing by com.tams.chord.connect.LanConnect.pairing.collectAsStateWithLifecycle()
+        connectPairing?.let { request ->
+            ConfirmationAlert(
+                hazeState = hazeState,
+                title = stringResource(R.string.connect_pair_title, request.name),
+                description = request.code.chunked(3).joinToString(" ") + "\n\n" +
+                    stringResource(R.string.connect_pair_body, request.name),
+                confirmLabel = stringResource(R.string.connect_pair_accept),
+                onConfirm = com.tams.chord.connect.LanConnect::acceptPairing,
+                onDismiss = com.tams.chord.connect.LanConnect::declinePairing,
             )
         }
 
