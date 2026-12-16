@@ -223,4 +223,6 @@
     <string name="mixes_yours">Mix Anda</string>
     <string name="mixes_none">Belum ada mix. Terus dengarkan dan YouTube Music akan membuatkannya untuk Anda.</string>
     <string name="home_chip_empty">Belum ada apa pun di sini.</string>
+    <string name="connect_output_subtitle">TamsChord Desktop · Jaringan yang sama</string>
+    <string name="connect_output_playing_there">Memutar %1$s di perangkat itu</string>
 </resources>

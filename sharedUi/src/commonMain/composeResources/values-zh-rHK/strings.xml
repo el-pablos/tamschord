@@ -223,4 +223,6 @@
     <string name="mixes_yours">你的混音</string>
     <string name="mixes_none">暫無混音。繼續收聽，YouTube Music 會為你生成混音。</string>
     <string name="home_chip_empty">這裡暫時沒有內容。</string>
+    <string name="connect_output_subtitle">TamsChord Desktop · 同一網絡</string>
+    <string name="connect_output_playing_there">正在該裝置上播放%1$s</string>
 </resources>

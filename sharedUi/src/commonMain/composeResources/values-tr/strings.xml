@@ -223,4 +223,6 @@
     <string name="mixes_yours">Mikslerin</string>
     <string name="mixes_none">Henüz miks yok. Dinlemeye devam et, YouTube Music senin için miksler oluşturacak.</string>
     <string name="home_chip_empty">Şu anda burada bir şey yok.</string>
+    <string name="connect_output_subtitle">TamsChord Desktop · Aynı ağ</string>
+    <string name="connect_output_playing_there">Diğer cihazda %1$s çalıyor</string>
 </resources>
