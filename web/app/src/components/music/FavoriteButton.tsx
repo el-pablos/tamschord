@@ -1,3 +1,4 @@
+import { isDeviceTrack } from '@/data/music/types';
 import { StarFilledIcon, StarIcon } from '@/components/icons/Transport';
 import { useLikeStatus, useSetLiked, useSignedIn } from '@/data/music/queries';
 
@@ -14,9 +15,9 @@ interface FavoriteButtonProps {
  */
 export function FavoriteButton({ videoId, className, size = 18 }: FavoriteButtonProps) {
   const signedIn = useSignedIn();
-  const status = useLikeStatus(videoId);
+  const status = useLikeStatus(videoId && !isDeviceTrack(videoId) ? videoId : null);
   const setLiked = useSetLiked();
-  if (!signedIn || !videoId) return null;
+  if (!signedIn || !videoId || isDeviceTrack(videoId)) return null;
   const liked = status.data === 'LIKE';
   return (
     <button

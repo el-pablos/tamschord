@@ -34,6 +34,16 @@ contextBridge.exposeInMainWorld('tamschordDesktop', {
   downloads: {
     save: (name: string, extension: string, bytes: Uint8Array) =>
       ipcRenderer.invoke('tamschord-downloads:save', name, extension, bytes),
+    saveLyrics: (name: string, extension: string, content: string) =>
+      ipcRenderer.invoke('tamschord-downloads:save-lyrics', name, extension, content),
+    readLyrics: (path: string) => ipcRenderer.invoke('tamschord-downloads:read-lyrics', path),
+    saveAnimatedArt: (name: string, extension: string, bytes: Uint8Array) =>
+      ipcRenderer.invoke('tamschord-downloads:save-animated-art', name, extension, bytes),
+    findAnimatedArt: (query: { songPath?: string | null; title?: string | null; artist?: string | null; album?: string | null }) =>
+      ipcRenderer.invoke('tamschord-downloads:find-animated-art', query),
+    exists: (path: string) => ipcRenderer.invoke('tamschord-downloads:exists', path),
+    list: () => ipcRenderer.invoke('tamschord-downloads:list'),
+    remove: (path: string) => ipcRenderer.invoke('tamschord-downloads:remove', path),
     reveal: (path: string | null) => ipcRenderer.invoke('tamschord-downloads:reveal', path),
   },
   config: {
@@ -56,6 +66,89 @@ contextBridge.exposeInMainWorld('tamschordDesktop', {
         callback(action);
       ipcRenderer.on('tamschord-playback:thumbar-action', handler);
       return () => ipcRenderer.removeListener('tamschord-playback:thumbar-action', handler);
+    },
+    updateTray: (state: {
+      hasTrack: boolean;
+      playing: boolean;
+      hasNext: boolean;
+      shuffle: boolean;
+      repeat: 'off' | 'all' | 'one';
+      muted: boolean;
+      canRate: boolean;
+      canRadio?: boolean;
+      radioActive?: boolean;
+      liked: boolean;
+      title: string | null;
+      artist: string | null;
+      artworkUrl: string | null;
+    }) => ipcRenderer.send('tamschord-playback:tray', state),
+    onTrayAction: (
+      callback: (
+        action:
+          | 'togglePlay'
+          | 'previous'
+          | 'next'
+          | 'toggleShuffle'
+          | 'cycleRepeat'
+          | 'repeatOff'
+          | 'repeatAll'
+          | 'repeatOne'
+          | 'toggleMute'
+          | 'toggleLike'
+          | 'startRadio'
+          | 'openArtist'
+          | 'openSong',
+      ) => void,
+    ) => {
+      const handler = (
+        _event: unknown,
+        action:
+          | 'togglePlay'
+          | 'previous'
+          | 'next'
+          | 'toggleShuffle'
+          | 'cycleRepeat'
+          | 'repeatOff'
+          | 'repeatAll'
+          | 'repeatOne'
+          | 'toggleMute'
+          | 'toggleLike'
+          | 'startRadio'
+          | 'openArtist'
+          | 'openSong',
+      ) => callback(action);
+      ipcRenderer.on('tamschord-playback:tray-action', handler);
+      return () => ipcRenderer.removeListener('tamschord-playback:tray-action', handler);
+    },
+    onTrayRpc: (
+      callback: (request: { id: number; type: 'getPlaylists' } | { id: number; type: 'addToPlaylist'; playlistId: string }) => void,
+    ) => {
+      const handler = (
+        _event: unknown,
+        request: { id: number; type: 'getPlaylists' } | { id: number; type: 'addToPlaylist'; playlistId: string },
+      ) => callback(request);
+      ipcRenderer.on('tamschord-playback:tray-rpc', handler);
+      return () => ipcRenderer.removeListener('tamschord-playback:tray-rpc', handler);
+    },
+    sendTrayRpcResult: (result: {
+      id: number;
+      ok: boolean;
+      playlists?: { playlistId: string; title: string }[];
+      error?: string;
+    }) => ipcRenderer.send('tamschord-playback:tray-rpc-result', result),
+  },
+  connect: {
+    snapshot: () => ipcRenderer.invoke('tamschord-connect:snapshot'),
+    set: (change: unknown) => ipcRenderer.invoke('tamschord-connect:set', change),
+    pair: (id: string) => ipcRenderer.invoke('tamschord-connect:pair', id),
+    cancelPairing: () => ipcRenderer.invoke('tamschord-connect:cancel-pairing'),
+    forget: (id: string) => ipcRenderer.invoke('tamschord-connect:forget', id),
+    rescan: () => ipcRenderer.invoke('tamschord-connect:rescan'),
+    send: (id: string, message: unknown) => ipcRenderer.invoke('tamschord-connect:send', id, message),
+    onEvent: (callback: (event: unknown) => void) => {
+      const handler = (_event: unknown, value: unknown) => callback(value);
+      ipcRenderer.on('tamschord-connect:event', handler);
+      return () => ipcRenderer.removeListener('tamschord-connect:event', handler);
     },
   },
   windowControls: {

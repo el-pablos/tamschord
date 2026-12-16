@@ -1,6 +1,6 @@
-import type { Track } from '@/data/music/types';
+import { isDeviceTrack, type Track } from '@/data/music/types';
 import type { QueueTier } from '@/playback/queue/timeline';
-import { getAudio, partyPlayer, setPartyHooks, usePlayer } from '@/state/player';
+import { getAudio, partyPlayer, setPartyHooks, syncPartyMixing, usePlayer } from '@/state/player';
 import { controlsLocked, msUntilStart, party, partyPositionMs, useParty, type PartyState } from './listenTogether';
 import type { PartyTrack } from './models';
 import { autoplaySupplierId, detectSingleMove, partyQueueIndexOf, partyUpcomingAfter } from './queueReading';
@@ -47,7 +47,7 @@ export function toPartyTrack(track: Track, tier: QueueTier, playerDurationMs = 0
     videoId: track.videoId,
     title: track.title,
     artist: track.artists.map((a) => a.name).join(', '),
-    thumbnailUrl: track.thumbnail,
+    thumbnailUrl: track.thumbnail?.startsWith('https://') ? track.thumbnail : null,
     // The decoder's figure when there is one, else what the row claimed.
     durationMs: playerDurationMs > 0 ? Math.round(playerDurationMs) : track.durationSec ? track.durationSec * 1000 : null,
     fromAutoplay: tier === 'autoplay',
@@ -127,7 +127,7 @@ function publish(): void {
   if (!state.code) return;
   const { queue, index } = usePlayer.getState();
   const entry = current();
-  if (!entry) return;
+  if (!entry || isDeviceTrack(entry.track.videoId)) return;
   const audio = getAudio();
   const track = toPartyTrack(entry.track, entry.tier, audio && Number.isFinite(audio.duration) ? audio.duration * 1000 : 0);
   const position = positionMs();
@@ -139,9 +139,9 @@ function publish(): void {
   let queueControls = 0;
 
   // The party's queue is the server's: past and current, then what's queued by hand or by AutoPlay.
-  const localItems = [...queue.slice(0, index + 1), ...queue.slice(index + 1).filter((e) => e.tier !== 'context')];
+  const localItems = queue.filter((e, i) => (i <= index || e.tier !== 'context') && !isDeviceTrack(e.track.videoId));
   const localIds = localItems.map((e) => e.track.videoId);
-  const trackIndex = index;
+  const trackIndex = localItems.indexOf(entry);
   const clampedIds = localIds.slice(0, Math.min(localIds.length, trackIndex + 1 + MAX_UPCOMING));
 
   const partyIndex = partyQueueIndexOf(state.queue, state.playback, state.playback.track?.videoId);
@@ -452,6 +452,7 @@ export function startPartySync(): () => void {
       lastPartyCode = state.code;
       if (!was && state.code) onEnteredParty();
       else if (was && !state.code) onLeftParty();
+      syncPartyMixing();
     }
     // Every control this device sent has come back around (or someone moved the party past ours).
     if (state.playback.seq >= awaitPlaybackSeq && state.queue.seq >= awaitQueueSeq) reconcileQuietUntil = 0;

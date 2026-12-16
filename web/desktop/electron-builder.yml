@@ -11,6 +11,7 @@ directories:
 # node_modules ships.
 files:
   - out/*.cjs
+  - out/tray.html
   - renderer/**
   - build/icon.png
   - build/tray*.png

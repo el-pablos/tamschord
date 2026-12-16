@@ -1,11 +1,12 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
-import { ChevronRight, Download, Monitor, Palette, PlayCircle, Puzzle, Search, User, Users, Video, X } from 'lucide-react';
+import { ChevronRight, Download, Laptop, Monitor, Palette, PlayCircle, Puzzle, Search, User, Users, Video, X } from 'lucide-react';
 import { ensureAddonsLoaded, useAddons } from '@/addons/store';
 import { config } from '@/config';
 import { desktop } from '@/desktop';
 import { PageHeader } from '@/components/PageHeader';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { useParty } from '@/party/useParty';
+import { useConnect } from '@/connect/session';
 import { settingsUi } from './settingsStyles';
 
 export function Glyph({ Icon, color, ink }: { Icon: ComponentType<{ size?: number }>; color: string; ink?: string }) {
@@ -44,7 +45,26 @@ function AddonsLinkRow() {
   return <LinkRow to="/settings/addons" icon={<Puzzle size={20} />} title="Addons" value={value} />;
 }
 
+/** Settings -> Connect to Phone, under Listen Together as on the phone. */
+function ConnectLinkRow() {
+  const snapshot = useConnect((s) => s.snapshot);
+  const connected = snapshot?.devices.filter((d) => d.connected) ?? [];
+  const value = !snapshot?.enabled
+    ? 'Off'
+    : connected.length
+      ? `Connected to ${connected.map((d) => d.name).join(', ')}`
+      : 'Play on your phone over Wi-Fi, hotspot or USB';
+  return <LinkRow to="/settings/connect" icon={<Laptop size={20} />} title="Connect to Phone" value={value} />;
+}
+
 const DESKTOP_DETAIL = desktop?.platform === 'darwin' ? 'Menu bar' : 'System tray';
+const PROJECT = 'https://github.com/el-pablos/TamsChord';
+const COLOPHON_LINKS = [
+  { label: 'GitHub', href: PROJECT },
+  { label: 'Developer', href: `${PROJECT}/graphs/contributors` },
+  { label: 'Issues', href: `${PROJECT}/issues` },
+  { label: 'Releases', href: `${PROJECT}/releases` },
+] as const;
 
 /** Main settings page, mirroring the Android SettingsSheet layout. */
 export default function SettingsPage() {
@@ -53,10 +73,17 @@ export default function SettingsPage() {
   const q = query.trim().toLowerCase();
   const match = (title: string) => !q || title.toLowerCase().includes(q);
   const accountMatch = match('Accounts') || match('Account & Integrations');
+  const listenTogetherMatch = match('Listen Together');
   const addonsMatch = config.desktop && (match('Addons') || match('Sources'));
   const desktopMatch = config.desktop && (match('Desktop') || match('Tray') || match('Menu Bar'));
   const generalMatch =
-    addonsMatch || desktopMatch || ['Downloads', 'Playback', 'Content Preference', 'Appearance'].some((title) => match(title));
+    addonsMatch ||
+    desktopMatch ||
+    match('Playback') ||
+    ['Downloads', 'Content Preference', 'Appearance'].some((title) => match(title));
+  const connectMatch = config.desktop && match('Connect to Phone');
+  const licensesMatch = !config.desktop && match('Licenses and source');
+  const anyMatch = licensesMatch || accountMatch || listenTogetherMatch || connectMatch || generalMatch;
 
   return (
     <div className={settingsUi.centered}>
@@ -89,20 +116,20 @@ export default function SettingsPage() {
         </div>
 
         {/* Accounts */}
-        {(accountMatch || match('Listen Together')) && (
+        {(accountMatch || listenTogetherMatch || connectMatch) && (
           <>
             <h2 className={settingsUi.sectionHeaderFirst}>Accounts</h2>
             <Card>
               {accountMatch && (
                 <LinkRow to="/settings/account" icon={<User size={20} />} title="Account & Integrations" value="YouTube Music, Spotify, Discord and more" />
               )}
-              {match('Listen Together') && (
+              {listenTogetherMatch && (
                 <LinkRow to="/settings/listen-together" icon={<Users size={20} />} title="Listen Together" value={party.code ? `In party ${party.code}` : 'Listen in sync with friends'} />
               )}
+              {connectMatch && <ConnectLinkRow />}
             </Card>
           </>
         )}
-
 
         {/* General settings */}
         {generalMatch && (
@@ -125,10 +152,41 @@ export default function SettingsPage() {
             )}
           </Card>
         )}
-        {!config.desktop && match('Licenses and source') && (
+
+        {licensesMatch && (
           <p className={settingsUi.footer}>
             <a className={settingsUi.inlineLink} href="/licenses.html" target="_blank" rel="noreferrer">Licenses and source</a>
           </p>
+        )}
+
+        {q && !anyMatch && (
+          <p className="py-10 text-center type-body text-secondary">No settings match “{query.trim()}”</p>
+        )}
+
+        {!q && (
+          <footer className="mt-6 mb-2 text-center type-caption-1 leading-[18px] text-secondary">
+            <p className="flex flex-wrap items-center justify-center gap-x-2">
+              <span>{desktop ? 'TamsChord Desktop' : 'TamsChord'}</span>
+              {COLOPHON_LINKS.map((link) => (
+                <a
+                  key={link.label}
+                  href={link.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-key underline"
+                  onClick={(e) => {
+                    if (desktop) {
+                      e.preventDefault();
+                      window.open(link.href, '_blank', 'noopener,noreferrer');
+                    }
+                  }}
+                >
+                  {link.label}
+                </a>
+              ))}
+            </p>
+            <p>~YouTube Music &amp; Listen Together Backend</p>
+          </footer>
         )}
       </div>
     </div>

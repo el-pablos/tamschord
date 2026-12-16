@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
+import type { ConnectEvent, ConnectSnapshot, SessionMessage } from '@tamschord/shared/connect';
 import type { Track } from '@/data/music/types';
 import type { QueueSource } from '@/playback/queue/timeline';
 import { queryClient } from '@/lib/queryClient';
@@ -16,9 +17,12 @@ export interface DesktopSettings {
 export interface SavedPlayback {
   accountId: string | null;
   track: Track;
+  aliasVideoIds?: string[];
+  recentVideoIds?: string[];
   positionSec: number;
   durationSec: number;
   source: QueueSource | null;
+  lastYtVideoId?: string | null;
   savedAt: number;
 }
 
@@ -35,6 +39,20 @@ interface DesktopWindow {
 }
 
 export type ThumbarAction = 'toggleShuffle' | 'previous' | 'togglePlay' | 'next' | 'cycleRepeat';
+export type TrayAction =
+  | 'togglePlay'
+  | 'previous'
+  | 'next'
+  | 'toggleShuffle'
+  | 'cycleRepeat'
+  | 'repeatOff'
+  | 'repeatAll'
+  | 'repeatOne'
+  | 'toggleMute'
+  | 'toggleLike'
+  | 'startRadio'
+  | 'openArtist'
+  | 'openSong';
 
 export interface ThumbarState {
   hasTrack: boolean;
@@ -42,6 +60,50 @@ export interface ThumbarState {
   hasNext: boolean;
   shuffle: boolean;
   repeat: 'off' | 'all' | 'one';
+}
+
+export interface TrayState extends ThumbarState {
+  muted: boolean;
+  canRate: boolean;
+  canRadio?: boolean;
+  radioActive?: boolean;
+  liked: boolean;
+  title: string | null;
+  artist: string | null;
+  artworkUrl: string | null;
+}
+
+export interface TrayPlaylistOption {
+  playlistId: string;
+  title: string;
+}
+
+export type TrayRpcRequest =
+  | { id: number; type: 'getPlaylists' }
+  | { id: number; type: 'addToPlaylist'; playlistId: string };
+
+export type TrayRpcResult = {
+  id: number;
+  ok: boolean;
+  playlists?: TrayPlaylistOption[];
+  error?: string;
+};
+
+export interface ListedDownloadFile {
+  path: string;
+  fileName: string;
+  stem: string;
+  ext: string;
+  sizeBytes: number;
+  mtimeMs: number;
+  lyricsExt: 'ttml' | 'lrc' | null;
+  animatedArtExt: string | null;
+  title?: string | null;
+  artist?: string | null;
+  album?: string | null;
+  durationSec?: number;
+  hasCover?: boolean;
+  coverUrl?: string | null;
 }
 
 interface DesktopApi {
@@ -54,9 +116,28 @@ interface DesktopApi {
     root(): Promise<string>;
   };
   downloads?: {
-    /** Saves into Music/TamsChord/downloads; the full path, or null when refused. */
+    /** Saves into Music/TamsChord/songs; the full path, or null when refused. */
     save(name: string, extension: string, bytes: Uint8Array): Promise<string | null>;
-    /** Shows a saved file in the file manager (the folder, given null). */
+    /** Saves lyrics (`.ttml` or `.lrc`) into Music/TamsChord/lyrics; the full path, or null when refused. */
+    saveLyrics?(name: string, extension: 'ttml' | 'lrc', content: string): Promise<string | null>;
+    /** Reads sidecar lyrics (`.ttml` or `.lrc`) saved in Music/TamsChord/lyrics for a downloaded track path. */
+    readLyrics?(path: string): Promise<{ ext: 'ttml' | 'lrc'; content: string } | null>;
+    /** Saves animated cover art (`.mp4` / `.ts`) into Music/TamsChord/thumbnails; the full path, or null when refused. */
+    saveAnimatedArt?(name: string, extension: string, bytes: Uint8Array): Promise<string | null>;
+    /** Looks up saved animated art in Music/TamsChord/thumbnails by song path, album, or title/artist. */
+    findAnimatedArt?(query: {
+      songPath?: string | null;
+      title?: string | null;
+      artist?: string | null;
+      album?: string | null;
+    }): Promise<{ fileName: string; ext: string; url: string } | null>;
+    /** Whether a saved song file still exists on disk. */
+    exists?(path: string): Promise<boolean>;
+    /** Lists saved songs on disk inside Music/TamsChord/songs. */
+    list?(): Promise<ListedDownloadFile[]>;
+    /** Removes a saved song file (and matching sidecar lyrics) from disk. */
+    remove?(path: string): Promise<boolean>;
+    /** Shows a saved file in the file manager (the songs folder, given null). */
     reveal(path: string | null): Promise<boolean>;
   };
   config?: {
@@ -69,9 +150,24 @@ interface DesktopApi {
     saveNow(state: SavedPlayback): void;
     updateThumbar?(state: ThumbarState): void;
     onThumbarAction?(callback: (action: ThumbarAction) => void): () => void;
+    updateTray?(state: TrayState): void;
+    onTrayAction?(callback: (action: TrayAction) => void): () => void;
+    onTrayRpc?(callback: (request: TrayRpcRequest) => void): () => void;
+    sendTrayRpcResult?(result: TrayRpcResult): void;
   };
   windowControls?: WindowControls;
   window?: DesktopWindow;
+  /** TamsChord Connect: phones running TamsChord on this network (web/desktop/src/connect). */
+  connect?: {
+    snapshot(): Promise<ConnectSnapshot | null>;
+    set(change: { enabled?: boolean; name?: string | null; form?: 'laptop' | 'desktop' }): Promise<ConnectSnapshot | null>;
+    pair(id: string): Promise<void>;
+    cancelPairing(): Promise<void>;
+    forget(id: string): Promise<void>;
+    rescan(): Promise<void>;
+    send(id: string, message: SessionMessage): Promise<boolean>;
+    onEvent(callback: (event: ConnectEvent) => void): () => void;
+  };
 }
 
 export const desktop: DesktopApi | null =
