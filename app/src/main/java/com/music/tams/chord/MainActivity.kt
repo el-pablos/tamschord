@@ -6750,14 +6750,8 @@ private fun UpdateDialogHost(
         // sheet — only the sheet itself goes away. The top bar's
         // update icon reopens it onto whatever state it reached.
         onDismiss = onClose,
-        onDownload = {
-            if (update.apkUrl != null) {
-                AppUpdateChecker.startDownload(context)
-            } else {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.releaseUrl)))
-                onClose()
-            }
-        },
+        canDownload = update.apkUrl != null,
+        onDownload = { AppUpdateChecker.startDownload(context) },
         onCancelDownload = {
             AppUpdateChecker.cancelDownload()
         },

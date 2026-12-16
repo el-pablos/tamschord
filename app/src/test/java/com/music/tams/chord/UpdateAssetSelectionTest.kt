@@ -69,15 +69,21 @@ class UpdateAssetSelectionTest {
         assertEquals(false, AppUpdateChecker.isExpectedPackage(null, "com.tams.chord"))
     }
 
-    private fun releaseWith(vararg names: String, draft: Boolean = false, prerelease: Boolean = false) = buildJsonObject {
+    private fun releaseWith(
+        vararg names: String,
+        draft: Boolean = false,
+        prerelease: Boolean = false,
+        state: String = "uploaded",
+        url: String? = null,
+    ) = buildJsonObject {
         put("tag_name", "v1.12")
         put("draft", draft)
         put("prerelease", prerelease)
         putJsonArray("assets") {
             for (name in names) addJsonObject {
                 put("name", name)
-                put("browser_download_url", "https://x/$name")
-                put("state", "uploaded")
+                put("browser_download_url", url ?: "https://x/$name")
+                put("state", state)
             }
         }
     }
@@ -115,5 +121,32 @@ class UpdateAssetSelectionTest {
             releaseWith("TamsChord-v1.12.apk"),
         ))
         assertNull(AppUpdateChecker.findTvUpdate(releases, listOf("arm64-v8a"), "TamsChordTV-"))
+    }
+
+    @Test
+    fun `phone ignores releases without an uploaded phone APK`() {
+        val other = releaseWith("TamsChord-v1.12.apk.sha256", "TamsChordTV-v1.12.apk", "TamsChordWear-v1.12.apk")
+        val pending = releaseWith("TamsChord-v1.12.apk", state = "starter")
+        for (item in listOf(releaseWith(), other, pending)) {
+            assertNull(AppUpdateChecker.findPhoneUpdate(item, listOf("arm64-v8a"), "TamsChord-"))
+        }
+    }
+
+    @Test
+    fun `phone offers only the release page when no APK can be downloaded`() {
+        val split = releaseWith("TamsChord-v1.12_x86_64.apk")
+        val missingUrl = releaseWith("TamsChord-v1.12.apk", url = "")
+        for (item in listOf(split, missingUrl)) {
+            val update = AppUpdateChecker.findPhoneUpdate(item, listOf("arm64-v8a"), "TamsChord-")
+            assertEquals("1.12", update?.version)
+            assertNull(update?.asset)
+        }
+    }
+
+    @Test
+    fun `phone keeps the in-app download when a compatible APK exists`() {
+        val split = releaseWith("TamsChord-v1.12_universal.apk", "TamsChord-v1.12_arm64-v8a.apk")
+        val update = AppUpdateChecker.findPhoneUpdate(split, listOf("arm64-v8a"), "TamsChord-")
+        assertEquals("https://x/TamsChord-v1.12_arm64-v8a.apk", update?.asset?.url)
     }
 }

@@ -20,10 +20,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Call
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
@@ -37,8 +38,7 @@ import java.security.MessageDigest
  *
  * The update itself is also handled here: the release's `.apk` asset is
  * downloaded into the app's cache and handed to the system package installer,
- * so the whole round trip stays inside the app instead of bouncing out to a
- * browser.
+ * keeping the whole round trip in the app when a compatible APK is available.
  */
 object AppUpdateChecker {
 
@@ -123,15 +123,14 @@ object AppUpdateChecker {
             val candidate = if (isTv) {
                 findTvUpdate(parsed as? JsonArray ?: return@runCatching, abis, prefix)
             } else {
-                val release = parsed as? JsonObject ?: return@runCatching
-                val tag = release["tag_name"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
-                Candidate(release, tag.removePrefix("v"), selectUpdateApk(release, abis, prefix))
+                findPhoneUpdate(parsed as? JsonObject ?: return@runCatching, abis, prefix)
             } ?: return@runCatching
             val (release, version, asset) = candidate
             if (isNewer(version, BuildConfig.VERSION_NAME)) {
                 _available.value = UpdateInfo(
                     version = version,
-                    releaseUrl = release["html_url"]?.jsonPrimitive?.contentOrNull ?: return@runCatching,
+                    releaseUrl = release["html_url"]?.jsonPrimitive?.contentOrNull
+                        ?.takeIf { it.toHttpUrlOrNull()?.isHttps == true } ?: return@runCatching,
                     apkUrl = asset?.url,
                     apkSha256 = asset?.sha256,
                     apkSize = asset?.size,
@@ -139,6 +138,19 @@ object AppUpdateChecker {
                 )
             }
         }
+    }
+
+    /** Only offer the release page if a phone APK exists but none is downloadable for this device. */
+    internal fun findPhoneUpdate(
+        release: JsonObject,
+        supportedAbis: List<String>,
+        prefix: String,
+    ): Candidate? {
+        val version = release["tag_name"]?.jsonPrimitive?.contentOrNull?.removePrefix("v") ?: return null
+        if (!versionPattern.matches(version)) return null
+        val apks = uploadedApks(release, prefix)
+        if (apks.isEmpty()) return null
+        return Candidate(release, version, selectUpdateApk(apks, supportedAbis, prefix))
     }
 
     /** A newer release may include an older TV build, so compare APK names, not tags. */
@@ -181,32 +193,39 @@ object AppUpdateChecker {
         }
     }
 
+    private fun uploadedApks(release: JsonObject, prefix: String): List<JsonObject> =
+        (release["assets"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().filter { asset ->
+            val name = (asset["name"] as? JsonPrimitive)?.contentOrNull ?: return@filter false
+            name.startsWith(prefix, ignoreCase = true) && name.endsWith(".apk", ignoreCase = true) &&
+                (asset["state"] as? JsonPrimitive)?.contentOrNull == "uploaded"
+        }
+
+    internal fun selectUpdateApk(
+        release: JsonObject,
+        supportedAbis: List<String>,
+        prefix: String,
+    ): UpdateAsset? = selectUpdateApk(uploadedApks(release, prefix), supportedAbis, prefix)
+
     /**
      * Pick this device's APK: its own ABI split first, then the universal file.
      * Every asset's published digest and size travel with it so the download
      * can be verified before the installer sees it.
      */
-    internal fun selectUpdateApk(
-        release: JsonObject,
+    private fun selectUpdateApk(
+        assets: List<JsonObject>,
         supportedAbis: List<String>,
         prefix: String,
     ): UpdateAsset? {
-        val apks = release["assets"]?.jsonArray
-            ?.mapNotNull { it as? JsonObject }
-            ?.mapNotNull { asset ->
-                val name = asset["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-                val url = asset["browser_download_url"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-                val ours = name.startsWith(prefix, ignoreCase = true) &&
-                    name.endsWith(".apk", ignoreCase = true) &&
-                    asset["state"]?.jsonPrimitive?.contentOrNull == "uploaded"
-                if (!ours) return@mapNotNull null
-                val digest = asset["digest"]?.jsonPrimitive?.contentOrNull
-                    ?.removePrefix("sha256:")
-                    ?.takeIf { it.length == 64 }
-                val size = asset["size"]?.jsonPrimitive?.contentOrNull?.toLongOrNull()
-                UpdateAsset(name, url, digest, size)
-            }
-            .orEmpty()
+        val apks = assets.mapNotNull { asset ->
+            val name = asset.getValue("name").jsonPrimitive.content
+            val url = asset["browser_download_url"]?.jsonPrimitive?.contentOrNull
+                ?.takeIf { it.toHttpUrlOrNull()?.isHttps == true } ?: return@mapNotNull null
+            val digest = asset["digest"]?.jsonPrimitive?.contentOrNull
+                ?.removePrefix("sha256:")
+                ?.takeIf { it.length == 64 }
+            val size = asset["size"]?.jsonPrimitive?.contentOrNull?.toLongOrNull()
+            UpdateAsset(name, url, digest, size)
+        }
 
         supportedAbis.forEach { abi ->
             apks.firstOrNull { it.name.substringBeforeLast('.').endsWith("_$abi", ignoreCase = true) }
