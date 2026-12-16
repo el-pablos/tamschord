@@ -488,6 +488,7 @@ function allowed(m: SessionMessage): boolean {
   if ('positionMs' in m && m.positionMs != null && (!Number.isFinite(m.positionMs) || m.positionMs < 0)) return false;
   switch (m.t) {
     case 'queue': case 'load':
+      if (m.t === 'queue' && Array.isArray(m.tracks) && !m.tracks.length) return m.index === 0;
       return Array.isArray(m.tracks) && m.tracks.length <= QUEUE_BEHIND + QUEUE_AHEAD + 1 &&
         Number.isInteger(m.index) && !!m.tracks[m.index] && m.tracks.every(validTrack) &&
         (m.t !== 'load' || (Number.isFinite(m.positionMs) && typeof m.playing === 'boolean'));

@@ -1,7 +1,7 @@
 /**
  * TamsChord Connect: the phone and the desktop app on the same network, one
  * playing and the other its remote. The Kotlin half is
- * app/src/main/java/com/music/tamschord/connect/ConnectProtocol.kt; the two are
+ * app/src/main/java/com/music/tams/chord/connect/ConnectProtocol.kt; the two are
  * kept field for field, and the crypto (web/desktop/src/connect/crypto.ts,
  * ConnectCrypto.kt) byte for byte.
  *
@@ -236,3 +236,17 @@ export interface ConnectSnapshot {
 export type ConnectEvent =
   | { kind: 'snapshot'; snapshot: ConnectSnapshot }
   | { kind: 'message'; from: string; message: SessionMessage };
+
+/** A queue's portable tracks and where [index] lands among them; -1 when it is itself left out. */
+export function portableWindow(tracks: ConnectTrack[], index: number, start = 0) {
+  const out: ConnectTrack[] = [];
+  const positions: number[] = [];
+  let at = -1;
+  tracks.forEach((t, i) => {
+    if (!isPortable(t.id)) return;
+    if (i === index) at = out.length;
+    positions.push(start + i);
+    out.push(t);
+  });
+  return { tracks: out, index: at, positions };
+}

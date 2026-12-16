@@ -88,5 +88,8 @@ it('persists only a sealed key and never requests, forwards or sends addon URLs'
   expect(emit).not.toHaveBeenCalled();
   expect(link.send).not.toHaveBeenCalled();
   expect(manager.send('phone', { t: 'control', action: 'play' })).toBe(true);
+  expect(manager.send('phone', { t: 'queue', tracks: [], index: 0 })).toBe(true);
+  expect(manager.send('phone', { t: 'queue', tracks: [], index: 1 })).toBe(false);
+  expect(manager.send('phone', { t: 'load', tracks: [], index: 0, positionMs: 0, playing: true })).toBe(false);
   manager.set({ enabled: false });
 });

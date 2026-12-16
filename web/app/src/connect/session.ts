@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import {
   isPortable,
+  portableWindow,
   QUEUE_AHEAD,
   QUEUE_BEHIND,
   type ConnectDevice,
@@ -59,8 +60,8 @@ const PHONE_SOURCE = (name: string): QueueSource => ({ title: `From ${name}`, ty
 
 /** The phone this computer plays for, when one sent its music here. */
 let servingFor: string | null = null;
-/** Where the last Queue published starts in the local queue. */
-let windowStart = 0;
+/** Local indices for the portable tracks in the last published queue. */
+let windowPositions: number[] = [];
 
 // ---- Conversions -------------------------------------------------------------------------
 
@@ -89,18 +90,6 @@ export function fromTrack(t: Track): ConnectTrack {
     durationMs: t.durationSec ? t.durationSec * 1000 : undefined,
     explicit: t.explicit,
   };
-}
-
-/** A queue's portable tracks and where [index] lands among them; -1 when it is itself left out. */
-function portable(tracks: ConnectTrack[], index: number): { tracks: ConnectTrack[]; index: number } {
-  const out: ConnectTrack[] = [];
-  let at = -1;
-  tracks.forEach((t, i) => {
-    if (!isPortable(t.id)) return;
-    if (i === index) at = out.length;
-    out.push(t);
-  });
-  return { tracks: out, index: at };
 }
 
 // ---- Devices --------------------------------------------------------------------------
@@ -179,7 +168,7 @@ function leaveRemote(play: boolean) {
   localSettings = null;
   const queue = device?.queue;
   if (!device || !queue || !queue.tracks[queue.index]) return;
-  const { tracks, index } = portable(queue.tracks, queue.index);
+  const { tracks, index } = portableWindow(queue.tracks, queue.index);
   if (index < 0) {
     if (play) toast('That track can’t play on this computer');
     return;
@@ -232,17 +221,17 @@ export function control(action: Control['action'], extra: Omit<Control, 't' | 'a
   if (id) void send(id, { t: 'control', action, ...extra });
 }
 
-function windowOf(tracks: Track[], index: number): { tracks: ConnectTrack[]; index: number } {
+function windowOf(tracks: Track[], index: number) {
   const start = Math.max(0, index - QUEUE_BEHIND);
   const end = Math.min(tracks.length, index + QUEUE_AHEAD + 1);
-  return portable(tracks.slice(start, end).map(fromTrack), index - start);
+  return portableWindow(tracks.slice(start, end).map(fromTrack), index - start, start);
 }
 
 // ---- A phone sending its music here ------------------------------------------------------------
 
 function onLoad(from: string, load: Load) {
   const device = deviceOf(from);
-  const { tracks, index } = portable(load.tracks, load.index);
+  const { tracks, index } = portableWindow(load.tracks, load.index);
   if (index < 0) {
     void send(from, { t: 'error', code: 'unplayable' });
     return;
@@ -280,7 +269,7 @@ function onControl(message: Control) {
       player.previous();
       break;
     case 'jump': {
-      const wanted = message.index !== undefined ? windowStart + message.index : -1;
+      const wanted = message.index !== undefined ? (windowPositions[message.index] ?? -1) : -1;
       const at =
         player.queue[wanted]?.track.videoId === message.id ? wanted : player.queue.findIndex((e) => e.track.videoId === message.id);
       if (at >= 0) void connectPlayer.startAt(at);
@@ -373,7 +362,6 @@ function publish(force = false) {
   }
   if (useConnect.getState().remote) return;
   const { queue, index } = usePlayer.getState();
-  if (index < 0) return;
   // Checked four times a second for the playhead; the queue only needs work when it moved.
   if (!force && queue === lastQueueRef && index === lastQueueIndex) return;
   lastQueueRef = queue;
@@ -382,11 +370,17 @@ function publish(force = false) {
     queue.map((e) => e.track),
     index,
   );
-  if (window.index < 0) return;
+  windowPositions = window.positions;
+  if (window.index < 0) {
+    if (force || lastQueueKey) {
+      lastQueueKey = '';
+      for (const peer of peers) void send(peer.id, { t: 'queue', tracks: [], index: 0 });
+    }
+    return;
+  }
   const key = window.tracks.map((t) => t.id).join(',') + `@${window.index}`;
   if (key !== lastQueueKey || force) {
     lastQueueKey = key;
-    windowStart = Math.max(0, index - QUEUE_BEHIND);
     for (const peer of peers) void send(peer.id, { t: 'queue', tracks: window.tracks, index: window.index });
   }
 }
