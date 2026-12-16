@@ -128,3 +128,28 @@ it('edits one field without reverting the other tab’s server or nickname', asy
     localStorage.removeItem(key);
   }
 });
+
+it('holds both mixing controls during a party without changing the user’s settings', async () => {
+  const { default: PlaybackSettingsPage } = await import('@/pages/PlaybackSettingsPage');
+  const { usePlayer } = await import('@/state/player');
+  const { useParty } = await import('./listenTogether');
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const client = new QueryClient();
+  usePlayer.setState({ automix: true, crossfadeSec: 5 });
+  try {
+    act(() => root.render(createElement(QueryClientProvider, { client },
+      createElement(MemoryRouter, null, createElement(PlaybackSettingsPage)))));
+    const disabled = () => Array.from(host.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="menu"]'), b => b.disabled);
+    expect(disabled()).toEqual([false, false]);
+    act(() => useParty.setState({ code: 'ABC123' }));
+    expect(disabled()).toEqual([true, true]);
+    act(() => useParty.setState({ code: null }));
+    expect(disabled()).toEqual([false, false]);
+    expect(usePlayer.getState()).toMatchObject({ automix: true, crossfadeSec: 5 });
+  } finally {
+    act(() => root.unmount());
+    client.clear();
+  }
+});
