@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <strong>Versi kode 1.11.0</strong> · versionCode 48 · Min SDK 26 · compileSdk 37 · AGP 8.10.1
+  <strong>Versi kode 1.10.6</strong> · versionCode 48 · Min SDK 26 · compileSdk 37 · AGP 8.10.1
 </p>
 
 <p align="center">
@@ -45,7 +45,7 @@ Fitur unik yang jarang ada di player lain:
 
 Aplikasi ini gratis dan tanpa iklan bawaan. Layanan pihak ketiga punya kebijakan sendiri. Lu nggak perlu login untuk membuka koleksi lokal.
 
-## Perubahan di 1.11.0
+## Perubahan di 1.10.6
 
 Kalau lu pernah download lagu dari katalog, ikon hati sekarang tetap mengikuti akun selama lu login. File musik lokal, salinan dari WebDAV atau SMB, dan unduhan dari sumber eksternal tetap memakai daftar suka di perangkat. Saat logout, lagu katalog yang tersimpan lokal bisa memakai daftar perangkat. Perubahan ini menentukan daftar mana yang dibaca, bukan memindahkan isi daftar atau menyinkronkan semua lagu lokal ke akun.
 
@@ -607,7 +607,7 @@ Pilih APK sesuai perangkat lewat [halaman rilis](https://github.com/el-pablos/ta
 | v1.10.3 | 45 | CI/CD signing, upstream sync 06b6585 |
 | v1.10.4 | 46 | Karaoke, Android Auto, proxy, updater, upstream sync 84e796c |
 | v1.10.5 | 47 | Perbaikan menyeluruh: Party sync, Last.fm scrobble, WebDAV, Genius lyrics, CI split tes/build |
-| v1.11.0 | 48 | Perbaikan stream DASH/HLS, like, sampul potret, bahasa Persia dan Connect |
+| v1.10.6 | 48 | Perbaikan stream DASH/HLS, like, sampul potret, bahasa Persia dan Connect |
 
 ## 🔒 Privasi
 
