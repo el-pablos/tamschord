@@ -71,8 +71,8 @@ private val NOTES_MAX_HEIGHT = 220.dp
  *
  * The update round trip happens here rather than in a browser: Download pulls
  * the release's APK into the app cache (progress fills the hairline under the
- * message), then Install hands it to the system installer. Where the release
- * carries no APK at all, the actions fall back to opening the releases page.
+ * message), then Install hands it to the system installer. If no APK matches
+ * this device, offer the release page instead of a download.
  *
  * Sits over the whole app as an overlay rather than an Android [Dialog][androidx.compose.ui.window.Dialog]
  * so its glass can sample the same [HazeState] the rest of the app's frosted
@@ -85,6 +85,7 @@ fun UpdateAvailableDialog(
     notes: String?,
     hazeState: HazeState,
     onDismiss: () -> Unit,
+    canDownload: Boolean,
     onDownload: () -> Unit,
     onCancelDownload: () -> Unit,
     onInstall: () -> Unit,
@@ -92,7 +93,8 @@ fun UpdateAvailableDialog(
     modifier: Modifier = Modifier,
 ) {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val state by AppUpdateChecker.download.collectAsStateWithLifecycle()
+    val download by AppUpdateChecker.download.collectAsStateWithLifecycle()
+    val state = if (canDownload) download else AppUpdateChecker.DownloadState.Idle
     val shape = RoundedCornerShape(ALERT_CORNER)
 
     Box(
@@ -155,8 +157,10 @@ fun UpdateAvailableDialog(
                             stringResource(R.string.update_ready_body, version)
                         is AppUpdateChecker.DownloadState.Failed ->
                             stringResource(R.string.update_failed_body, version)
-                        else ->
-                            stringResource(R.string.update_available_body, version)
+                        else -> stringResource(
+                            if (canDownload) R.string.update_available_body else R.string.update_available,
+                            version,
+                        )
                     },
                     modifier = Modifier.padding(top = 4.dp),
                     style = MaterialTheme.typography.bodyMedium.copy(
@@ -193,7 +197,7 @@ fun UpdateAvailableDialog(
                 }
                 if (state is AppUpdateChecker.DownloadState.Failed) {
                     Text(
-                        text = (state as AppUpdateChecker.DownloadState.Failed).message,
+                        text = state.message,
                         modifier = Modifier.padding(top = 6.dp),
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
                         color = MaterialTheme.colorScheme.error,
@@ -255,7 +259,11 @@ fun UpdateAvailableDialog(
                     AlertAction(label = stringResource(R.string.open_releases_page), emphasised = false, onClick = onOpenReleasePage)
                 }
                 else -> {
-                    AlertAction(label = stringResource(R.string.download_now), emphasised = true, onClick = onDownload)
+                    AlertAction(
+                        label = stringResource(if (canDownload) R.string.download_now else R.string.open_releases_page),
+                        emphasised = true,
+                        onClick = if (canDownload) onDownload else onOpenReleasePage,
+                    )
                     AlertRule()
                     AlertAction(label = stringResource(R.string.remind_me_later), emphasised = false, onClick = onDismiss)
                 }
