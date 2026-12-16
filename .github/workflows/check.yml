@@ -54,6 +54,7 @@ jobs:
         id: dev-tests
         env:
           LIVE_TESTS: '1'
+          GENIUS_API_TOKEN: ${{ secrets.GENIUS_API_TOKEN }}
         run: |
           ./gradlew testDevDebugUnitTest --no-parallel --max-workers=2 --rerun-tasks --continue
           python3 .github/scripts/verify_android_artifacts.py --dev-tests
