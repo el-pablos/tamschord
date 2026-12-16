@@ -11,7 +11,7 @@ permissions:
 jobs:
   test:
     name: Production unit tests
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-latest
     env:
       LISTEN_TOGETHER_SERVER: ${{ vars.VITE_PARTY_SERVER_URL || 'https://tamschord-party.213-163-194-64.sslip.io' }}
 
@@ -30,17 +30,7 @@ jobs:
 
     - uses: gradle/actions/setup-gradle@v4
 
-    - name: Check if self-hosted
-      id: selfhosted
-      run: |
-        if test -d /opt/sdk; then
-          echo "skip-sdk=true" >> "$GITHUB_OUTPUT"
-          echo "ANDROID_HOME=/opt/sdk" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=/opt/sdk" >> "$GITHUB_ENV"
-        fi
-
     - name: Install Android SDK and build tools
-      if: steps.selfhosted.outputs.skip-sdk != 'true'
       uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
       with:
         cmdline-tools-version: '11076708'
@@ -54,11 +44,7 @@ jobs:
       env:
         LIVE_TESTS: '1'
       run: |
-        if test -d /opt/sdk; then
-          ./gradlew testProdReleaseUnitTest :shared:jvmTest :sharedUi:jvmTest --no-parallel --max-workers=1 --continue --rerun-tasks -Dorg.gradle.jvmargs="-Xmx2112m -XX:MaxMetaspaceSize=512m -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError"
-        else
-          ./gradlew testProdReleaseUnitTest :shared:jvmTest :sharedUi:jvmTest --no-parallel --max-workers=2 --continue --rerun-tasks
-        fi
+        ./gradlew testProdReleaseUnitTest :shared:jvmTest :sharedUi:jvmTest --no-parallel --max-workers=2 --continue --rerun-tasks
         python3 .github/scripts/verify_android_artifacts.py --tests
 
     - name: Upload unit test results
