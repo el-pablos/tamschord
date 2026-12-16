@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
+import type { ConnectEvent, ConnectSnapshot, SessionMessage } from '@tamschord/shared/connect';
 import type { Track } from '@/data/music/types';
 import type { QueueSource } from '@/playback/queue/timeline';
 import { queryClient } from '@/lib/queryClient';
@@ -72,6 +73,17 @@ interface DesktopApi {
   };
   windowControls?: WindowControls;
   window?: DesktopWindow;
+  /** TamsChord Connect: phones running TamsChord on this network (web/desktop/src/connect). */
+  connect?: {
+    snapshot(): Promise<ConnectSnapshot | null>;
+    set(change: { enabled?: boolean; name?: string | null; form?: 'laptop' | 'desktop' }): Promise<ConnectSnapshot | null>;
+    pair(id: string): Promise<void>;
+    cancelPairing(): Promise<void>;
+    forget(id: string): Promise<void>;
+    rescan(): Promise<void>;
+    send(id: string, message: SessionMessage): Promise<boolean>;
+    onEvent(callback: (event: ConnectEvent) => void): () => void;
+  };
 }
 
 export const desktop: DesktopApi | null =

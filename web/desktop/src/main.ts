@@ -20,6 +20,7 @@ import { revealDownload, saveDownload } from './downloads';
 import { configFlush, configGet, configSet } from './configStore';
 import { playbackFlush, playbackGet, playbackSaveNow, playbackSet } from './playbackStore';
 import { browserWindows, closeBrowserWindow, openBrowserWindow, openExternally, opensInApp } from './windows';
+import { serveConnect } from './connect/ipc';
 
 
 /**
@@ -182,7 +183,7 @@ const dispatch = createDispatcher({
 
 /** Only the app's own page, at its own origin, talks to the bridge. */
 function fromPage(event: { sender: Electron.WebContents; senderFrame?: Electron.WebFrameMain | null }): boolean {
-  if (!mainWindow || event.sender !== mainWindow.webContents) return false;
+  if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== event.sender.mainFrame) return false;
   return originOf(event.senderFrame?.url) === PAGE_ORIGIN;
 }
 
@@ -323,6 +324,8 @@ app.whenReady().then(async () => {
   installHeaderRules();
   serveBridge();
   await serveDesktopSettings();
+  // TamsChord Connect: phones running TamsChord on this network (connect/manager.ts).
+  serveConnect(() => mainWindow, fromPage);
 
   // The app's own folder in the user's Music directory, and its JSON config.
   ipcMain.handle('tamschord-app:get-root', (event) => (fromPage(event) ? ensureAppFolders() : null));

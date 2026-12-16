@@ -58,6 +58,20 @@ contextBridge.exposeInMainWorld('tamschordDesktop', {
       return () => ipcRenderer.removeListener('tamschord-playback:thumbar-action', handler);
     },
   },
+  connect: {
+    snapshot: () => ipcRenderer.invoke('tamschord-connect:snapshot'),
+    set: (change: unknown) => ipcRenderer.invoke('tamschord-connect:set', change),
+    pair: (id: string) => ipcRenderer.invoke('tamschord-connect:pair', id),
+    cancelPairing: () => ipcRenderer.invoke('tamschord-connect:cancel-pairing'),
+    forget: (id: string) => ipcRenderer.invoke('tamschord-connect:forget', id),
+    rescan: () => ipcRenderer.invoke('tamschord-connect:rescan'),
+    send: (id: string, message: unknown) => ipcRenderer.invoke('tamschord-connect:send', id, message),
+    onEvent: (callback: (event: unknown) => void) => {
+      const handler = (_event: unknown, value: unknown) => callback(value);
+      ipcRenderer.on('tamschord-connect:event', handler);
+      return () => ipcRenderer.removeListener('tamschord-connect:event', handler);
+    },
+  },
   windowControls: {
     minimize: () => ipcRenderer.send('window:minimize'),
     maximize: () => ipcRenderer.send('window:maximize'),
