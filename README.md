@@ -140,8 +140,17 @@ Connect mengirim informasi pemutaran dan sebagian antrean, bukan menyalin seluru
 - Pakai HTTPS untuk server publik. Koneksi perangkat lokal dan addon tertentu punya kebutuhan jaringan yang berbeda.
 - Addon URL codec: base64 sharing format (obfuscation, bukan encryption)
 
+### Desktop dan antrean offline
+
+Di desktop, buka halaman unduhan untuk memilih lagu yang sudah tersimpan. Folder, izin sumber, dan keberadaan file menentukan apakah sebuah trek bisa diputar tanpa internet. Kalau file dipindah lewat file manager, periksa ulang lokasi penyimpanan sebelum mengunduh lagi. Untuk addon yang melarang penyimpanan, aplikasi tidak menawarkan unduhan dari sumber tersebut. Label lagu, lirik pendamping dan artwork punya jalur penyimpanan terpisah. Kalau audio bisa diputar tapi lirik belum muncul, periksa file pendamping dan format waktunya.
+
+Kontrol tray bisa dipakai selama aplikasi desktop masih berjalan. Saat masuk ke sesi Party, Crossfade dan AutoMix ditahan agar perpindahan lagu mengikuti waktu server. Pilihan pribadi tetap tersimpan dan berlaku lagi setelah keluar. Connect perlu dua aplikasi yang mendukung versi protokol yang sama. Mencampur trek katalog dan file pribadi di satu antrean tidak membuat file pribadi ikut dikirim ke perangkat lain.
+
 ### In-App Updater
-- Cek GitHub Releases terbaru saat cold launch
+
+- Saat aplikasi dibuka dari kondisi benar-benar tertutup, HP memeriksa rilis stabil terbaru. Rilis tanpa APK HP tidak ditawarkan sebagai pembaruan ponsel.
+- TV memilih versi APK kompatibel tertinggi dari maksimal 30 rilis terakhir. Rilis khusus HP, draft dan prerelease dilewati. Versi TV dibaca dari nama file karena satu rilis bisa memuat build TV yang berbeda.
+- Tombol unduhan hanya muncul untuk aset yang dapat digunakan. Kalau pengguna harus membuka halaman rilis, tombolnya menyebut halaman rilis, bukan menjanjikan unduhan di aplikasi.
 - Resume download: HTTP Range request, 206/416 handling
 - Retry dengan growing delay untuk transient errors
 - Download tetap berjalan saat activity dibuat ulang
