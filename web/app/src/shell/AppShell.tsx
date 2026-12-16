@@ -4,7 +4,7 @@ import { startPartySync } from '@/party/partySync';
 import { startConnect } from '@/connect/session';
 import { useDiscordPresence } from '@/playback/discordPresence';
 import { startHistoryReporting } from '@/playback/historyReporting';
-import { Outlet } from 'react-router';
+import { Outlet, useNavigate } from 'react-router';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { config } from '@/config';
 import { useExtension } from '@/extension/useExtension';
@@ -20,6 +20,7 @@ import { SidePanel } from './SidePanel';
 import { Sidebar } from './Sidebar';
 import { WindowControls } from './WindowControls';
 import { AudioPipelineDialog } from './AudioPipelineDialog';
+import { AutomixOverviewDialog } from './AutomixOverviewDialog';
 import { SongInfoDialog } from './SongInfoDialog';
 import { Toaster } from '@/components/Toaster';
 import { FullScreenPlayer } from './fullScreenLoader';
@@ -42,6 +43,7 @@ function FullScreenHost() {
   );
 }
 export function AppShell() {
+  const navigate = useNavigate();
   useKeyboardShortcuts();
   useDiscordPresence();
   // Listen Together: pick a party back up after a reload, and keep the player in step with it.
@@ -56,7 +58,7 @@ export function AppShell() {
   // Desktop app: TamsChord Connect, phones running TamsChord on this network.
   useEffect(() => startConnect(), []);
   // Desktop app: persist & restore last played track + timestamp (local or YouTube account).
-  useDesktopPlaybackSync();
+  useDesktopPlaybackSync(navigate);
   const extension = useExtension();
   const bannerDismissed = useUi((s) => s.installBannerDismissed);
   const dismissBanner = useUi((s) => s.dismissInstallBanner);
@@ -169,6 +171,7 @@ export function AppShell() {
       {banner}
 <FullScreenHost />
       <AudioPipelineDialog />
+      <AutomixOverviewDialog />
       <SongInfoDialog />
       <Toaster />
     </div>
