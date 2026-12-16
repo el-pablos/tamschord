@@ -47,7 +47,7 @@ import {
   useSetLiked,
   useSignedIn,
 } from '@/data/music/queries';
-import type { Track } from '@/data/music/types';
+import { isDeviceTrack, type Track } from '@/data/music/types';
 import { ensureAddonsLoaded, useAddons } from '@/addons/store';
 import { useUpgrades } from '@/addons/upgrade';
 import { config } from '@/config';
@@ -93,8 +93,6 @@ import { copyText, toast } from '@/state/toast';
 import { useUi } from '@/state/ui';
 
 export type TrackMenuVariant = 'outside' | 'now-playing';
-
-const isAddonKey = (videoId: string) => videoId.startsWith('src:');
 
 /** The link YouTube Music's own Share gives. */
 const shareUrl = (videoId: string) => `https://music.youtube.com/watch?v=${videoId}`;
@@ -369,7 +367,7 @@ function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
 }
 
 function QuickActionsGroup({ track, signedIn, nowPlaying }: { track: Track; signedIn: boolean; nowPlaying: boolean }) {
-  const ownSong = !isAddonKey(track.videoId);
+  const ownSong = !isDeviceTrack(track.videoId);
   const status = useLikeStatus(signedIn && ownSong ? track.videoId : null);
   const setLiked = useSetLiked();
   const setDisliked = useSetDisliked();
@@ -433,7 +431,7 @@ function NowPlayingItems({ track, onClose }: { track: Track; onClose: () => void
   const upgrading = useUpgrades((s) => s.upgrading.includes(track.videoId));
   const noBetter = useUpgrades((s) => s.noBetter?.videoId === track.videoId);
   const inParty = useParty((s) => !!s.code);
-  const ownSong = !isAddonKey(track.videoId);
+  const ownSong = !isDeviceTrack(track.videoId);
   // The addon list loads lazily; the row needs it to know addons are set up.
   useEffect(() => void ensureAddonsLoaded(), []);
   const versions = useQuery({
@@ -642,16 +640,16 @@ function TrackMenuItems({
 
   const { playNext, addToQueue, startRadio } = usePlayer.getState();
   const nowPlaying = variant === 'now-playing';
-  const isAddonTrack = isAddonKey(track.videoId);
-  const removal = !nowPlaying && signedIn && !isAddonTrack ? (track.removal ?? null) : null;
+  const deviceOnly = isDeviceTrack(track.videoId);
+  const removal = !nowPlaying && signedIn && !deviceOnly ? (track.removal ?? null) : null;
   const historyToken =
-    !nowPlaying && signedIn && !isAddonTrack && (track.historyToken ?? null) && (!source || source.type === 'library')
+    !nowPlaying && signedIn && !deviceOnly && (track.historyToken ?? null) && (!source || source.type === 'library')
       ? track.historyToken!
       : null;
-  const showPlaylistGroup = (signedIn && !isAddonTrack) || !!removal;
+  const showPlaylistGroup = (signedIn && !deviceOnly) || !!removal;
   const artistNames = track.artists.map((a) => a.name).filter(Boolean).join(', ');
-  const showAlbum = !isAddonTrack && Boolean(track.album?.id || track.album?.name || nowPlaying);
-  const showArtist = !isAddonTrack && track.artists.length > 0;
+  const showAlbum = !deviceOnly && Boolean(track.album?.id || track.album?.name || nowPlaying);
+  const showArtist = !deviceOnly && track.artists.length > 0;
   const fallbackQuery = [track.title, artistNames].filter(Boolean).join(' ');
 
   /** Opens a page whose address may need a lookup first; the full player closes as the route changes. */
@@ -674,7 +672,7 @@ function TrackMenuItems({
       {showPlaylistGroup && (
         <>
           <MenuSeparator />
-          {signedIn && !isAddonTrack && (
+          {signedIn && !deviceOnly && (
             <MenuItem
               icon={<AddToPlaylistIcon size={17} />}
               trailing={<ChevronRight size={14} />}
@@ -704,7 +702,7 @@ function TrackMenuItems({
       )}
 
       <MenuSeparator />
-      {!isAddonTrack && (
+      {!deviceOnly && (
         <MenuItem
           icon={<RadioIcon size={17} />}
           onSelect={() => {

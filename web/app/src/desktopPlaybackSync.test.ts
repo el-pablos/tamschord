@@ -548,6 +548,15 @@ describe('useDesktopPlaybackSync', () => {
       playlists: [{ playlistId: 'PL1', title: 'Favorites' }],
     });
     expect(trayRpcResults).toContainEqual({ id: 11, ok: true });
+
+    await act(async () => {
+      usePlayer.setState({ nowPlaying: { ...usePlayer.getState().nowPlaying!, videoId: 'disk:private.mp3' } });
+      for (const listener of trayActionListeners) listener('toggleLike');
+      for (const listener of trayRpcListeners) await listener({ id: 12, type: 'getPlaylists' });
+    });
+    expect(trayUpdates.at(-1)).toMatchObject({ canRate: false, canRadio: false });
+    expect(fetchPlaylistOptionsSpy).toHaveBeenCalledTimes(1);
+    expect(setTrackLikedSpy).toHaveBeenCalledTimes(1);
   });
 
   it('opens artist page, album page, or fullscreen fallback from tray header clicks', async () => {

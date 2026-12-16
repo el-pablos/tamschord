@@ -280,4 +280,9 @@ describe('local download playback & transitions', () => {
     expect(mockGetInnertube).not.toHaveBeenCalled();
     expect(new Uint8Array(res.bytes)).toEqual(localBytes);
   });
+
+  it('never sends a missing local file name to the YouTube resolver', async () => {
+    await expect(fetchTrackAudio('disk:private.mp3')).rejects.toThrow(/local/i);
+    expect(mockGetInnertube).not.toHaveBeenCalled();
+  });
 });

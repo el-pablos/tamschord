@@ -1,6 +1,6 @@
 import type { DetectedExtension } from '@tamschord/shared/bridge';
 import { create } from 'zustand';
-import type { Track } from '@/data/music/types';
+import { isDeviceTrack, type Track } from '@/data/music/types';
 import { extensionQueryKey } from '@/extension/useExtension';
 import { artworkAtPixels } from '@/lib/artwork';
 import { queryClient } from '@/lib/queryClient';
@@ -679,6 +679,7 @@ function convertMusicOnly(at: number): Promise<void> {
   }
   const entry = usePlayer.getState().queue[at];
   if (!entry) return Promise.resolve();
+  if (isDeviceTrack(entry.track.videoId) || hasLocalDownload(entry.track.videoId)) return Promise.resolve();
   if (musicOnlyAnswered.has(entry.track.videoId)) {
     console.warn('[music-only] already answered', entry.track.videoId);
     return Promise.resolve();
@@ -1236,7 +1237,7 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
   updateMediaSession(usePlayer.getState().nowPlaying);
   try {
     // Prefer Music Only: downloaded tracks play directly from disk without remote swaps.
-    if (musicOnlyActive() && !hasLocalDownload(entry.track.videoId) && !entry.track.videoId.startsWith('disk:')) {
+    if (musicOnlyActive() && !hasLocalDownload(entry.track.videoId) && !isDeviceTrack(entry.track.videoId)) {
       await convertMusicOnly(at);
       if (token !== loadToken) return;
       const converted = usePlayer.getState().queue[at];
@@ -1391,7 +1392,7 @@ async function runNextPrefetch(): Promise<void> {
     musicOnlyActive() &&
     !musicOnlyAnswered.has(target.entry.track.videoId) &&
     !hasLocalDownload(target.entry.track.videoId) &&
-    !target.entry.track.videoId.startsWith('disk:')
+    !isDeviceTrack(target.entry.track.videoId)
   ) {
     await convertMusicOnly(target.index);
     target = currentPrefetchTarget();
@@ -1538,9 +1539,9 @@ function refillAutoplay(force = false, anySeed = false): Promise<void> {
   // Seeded from the playing track (loadAutoplayForCurrentTrack), not the queue's tail.
   const playing = queue[index]?.track;
   // An addon or disk-only track has no YouTube radio: the latest YouTube track before it seeds instead.
-  const seedable = (id: string) => !exhaustedSeeds.has(id) && !id.startsWith('src:') && !id.startsWith('disk:');
+  const seedable = (id: string) => !exhaustedSeeds.has(id) && !isDeviceTrack(id);
   let seed = playing;
-  if (seed && !seedable(seed.videoId) && (anySeed || seed.videoId.startsWith('src:') || seed.videoId.startsWith('disk:'))) {
+  if (seed && !seedable(seed.videoId) && (anySeed || isDeviceTrack(seed.videoId))) {
     seed = queue
       .slice(0, index)
       .reverse()
@@ -1599,7 +1600,7 @@ function ensureAutoplay() {
   if (!autoplay || repeat !== 'off' || index < 0 || status !== 'playing' || partyHooks?.inParty()) return;
   if (index + 1 < queue.length || refilling) return;
   // Only addon rows so far: no YouTube radio to ask for (refillAutoplay's seed).
-  if (queue.slice(0, index + 1).every((e) => e.track.videoId.startsWith('src:'))) return;
+  if (queue.slice(0, index + 1).every((e) => isDeviceTrack(e.track.videoId))) return;
   const now = Date.now();
   if (now - lastEmptyRetry < EMPTY_RETRY_MS) return;
   lastEmptyRetry = now;
@@ -1659,7 +1660,7 @@ function maybeCrossfade() {
     musicOnlyActive() &&
     !musicOnlyAnswered.has(entry.track.videoId) &&
     !hasLocalDownload(entry.track.videoId) &&
-    !entry.track.videoId.startsWith('disk:')
+    !isDeviceTrack(entry.track.videoId)
   ) {
     void convertMusicOnly(plan.index);
     return;
@@ -1760,7 +1761,7 @@ const VERSION_FADE_MS = 1000;
 export async function convertVersion(): Promise<void> {
   const { queue, index } = usePlayer.getState();
   const entry = queue[index];
-  if (!entry || !decks || inParty() || entry.track.videoId.startsWith('src:')) return;
+  if (!entry || !decks || inParty() || isDeviceTrack(entry.track.videoId)) return;
   const { otherVersionOf, markMissing, useVersionSwitch } = await import('@/playback/versionSwitch');
   if (useVersionSwitch.getState().switching) return;
   const stillHere = () => usePlayer.getState().queue[usePlayer.getState().index]?.entryId === entry.entryId;
@@ -1957,6 +1958,7 @@ async function swapSourceUpgrade(
         return 'cancelled';
       }
     }
+    if (fade?.token !== token || !decks || decks[active] !== front) return 'cancelled';
     const postPlayDrift = Math.abs(back.audio.currentTime - front.audio.currentTime);
     if (postPlayDrift > 0.045) {
       back.audio.currentTime = Math.max(0, front.audio.currentTime);
@@ -2320,7 +2322,7 @@ export async function prefetchRestoredTrack(): Promise<void> {
   const startSec = restoredPositionSec ?? 0;
 
   try {
-    if (musicOnlyActive() && !hasLocalDownload(entry.track.videoId) && !entry.track.videoId.startsWith('disk:')) {
+    if (musicOnlyActive() && !hasLocalDownload(entry.track.videoId) && !isDeviceTrack(entry.track.videoId)) {
       await convertMusicOnly(index);
       if (token !== loadToken) return;
       const converted = usePlayer.getState().queue[index];

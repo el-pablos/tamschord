@@ -264,6 +264,7 @@ export async function fetchTrackAudio(
       }
     }
   }
+  if (videoId.startsWith('disk:')) throw new Error('Local audio is unavailable');
   const resolved = await resolveDirectOrSabr(videoId, undefined, premium, preferM4a, maxBitrate);
   if (resolved.kind === 'sabr') {
     return fetchSabrAudio(resolved.resolved, signal, maxBytes, onProgress, preferM4a, maxBitrate);

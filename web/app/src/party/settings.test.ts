@@ -153,3 +153,16 @@ it('holds both mixing controls during a party without changing the user’s sett
     client.clear();
   }
 });
+
+it('keeps device-only files and cover addresses out of party playback', async () => {
+  const { playbackOf, queueOf } = await import('./models');
+  const { toPartyTrack } = await import('./partySync');
+  const track = toPartyTrack({
+    videoId: 'abcdefghijk', title: 'Song', artists: [], album: null, durationSec: 10,
+    explicit: false, thumbnail: 'tamschord-cover://track/private.mp3', index: null, plays: null,
+  }, 'context');
+  const local = { ...track, videoId: 'disk:private.mp3' };
+  expect(track.thumbnailUrl).toBeNull();
+  expect(playbackOf({ track: local }).track).toBeNull();
+  expect(queueOf({ items: [local, track], index: 1 })).toMatchObject({ items: [track], index: 0 });
+});
