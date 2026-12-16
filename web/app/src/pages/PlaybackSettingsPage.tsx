@@ -1,6 +1,8 @@
-import { AudioLines, AudioWaveform, Gauge, ListMusic } from 'lucide-react';
+import { AudioLines, AudioWaveform, Gauge, ListMusic, MonitorSmartphone } from 'lucide-react';
+import { desktop } from '@/desktop';
 import { PageHeader } from '@/components/PageHeader';
 import { CROSSFADE_CHOICES, usePlayer } from '@/state/player';
+import { useParty } from '@/party/listenTogether';
 import { AUTOMIX_BARS } from '@/playback/automix/choices';
 import { useTurnOnAutomix } from '@/shell/AutomixWarning';
 import { Select } from '@/components/Select';
@@ -9,12 +11,14 @@ import { settingsUi } from './settingsStyles';
 
 /** Playback settings: autoplay, crossfade, automix, nerd stats. */
 export default function PlaybackSettingsPage() {
+  const inParty = useParty((s) => !!s.code);
   const autoplay = usePlayer((s) => s.autoplay);
   const crossfadeSec = usePlayer((s) => s.crossfadeSec);
   const automix = usePlayer((s) => s.automix);
   const automixBars = usePlayer((s) => s.automixBars);
   const showNerdStats = usePlayer((s) => s.showNerdStats);
-  const { setAutoplay, setCrossfade, setAutomixBars, setShowNerdStats } = usePlayer.getState();
+  const syncSong = usePlayer((s) => s.syncSong);
+  const { setAutoplay, setCrossfade, setAutomixBars, setShowNerdStats, setSyncSong } = usePlayer.getState();
   const automixWarning = useTurnOnAutomix();
 
   return (
@@ -33,9 +37,13 @@ export default function PlaybackSettingsPage() {
             <span className={settingsUi.rowIcon} aria-hidden="true">
               <AudioLines size={18} />
             </span>
-            <span className={settingsUi.rowLabel}>Crossfade</span>
+            <span className={settingsUi.rowText}>
+              <span>Crossfade</span>
+              {inParty && <span className={settingsUi.rowDetail}>Off during a Listen Together party, so everyone changes track together</span>}
+            </span>
             <Select<number | 'automix'>
               label="Crossfade"
+              disabled={inParty}
               value={automix ? 'automix' : crossfadeSec}
               options={[
                 ...CROSSFADE_CHOICES.map((seconds) => ({ value: seconds, label: seconds === 0 ? 'Off' : `${seconds} seconds` })),
@@ -50,9 +58,13 @@ export default function PlaybackSettingsPage() {
               <span className={settingsUi.rowIcon} aria-hidden="true">
                 <AudioWaveform size={18} />
               </span>
-              <span className={settingsUi.rowLabel}>Blend Length</span>
+              <span className={settingsUi.rowText}>
+                <span>Blend Length</span>
+                {inParty && <span className={settingsUi.rowDetail}>Resumes when you leave the party</span>}
+              </span>
               <Select
                 label="Blend Length"
+                disabled={inParty}
                 value={automixBars}
                 options={AUTOMIX_BARS.map((bars) => ({ value: bars, label: `Up to ${bars} bars` }))}
                 onChange={setAutomixBars}
@@ -66,6 +78,13 @@ export default function PlaybackSettingsPage() {
             checked={showNerdStats}
             onChange={setShowNerdStats}
           />
+          {desktop && <Toggle
+            label="Sync Song"
+            detail="Resume the last song played on another device using the same YouTube Music account."
+            icon={<MonitorSmartphone size={18} />}
+            checked={syncSong}
+            onChange={setSyncSong}
+          />}
         </section>
         {automix && (
           <p className={settingsUi.footer}>

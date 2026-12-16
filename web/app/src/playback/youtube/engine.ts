@@ -4,6 +4,7 @@ import { buildSabrFormat } from 'googlevideo/utils';
 import shaka from 'shaka-player/dist/shaka-player.compiled';
 import { Constants, Utils, YT, type Innertube } from 'youtubei.js/web';
 import { timed, trackLog } from '../trackLog';
+import { resolveLocalDownload, type ResolvedLocalDownload } from '../downloadedStore';
 import { botguard } from './botguard';
 import { config } from '@/config';
 import { ytAuthSnapshot } from '@/extension/useYtAuth';
@@ -69,8 +70,8 @@ export interface StreamStats {
   channels: number | null;
   /** Lossless addon streams say it; YouTube's never do. */
   bitDepth?: number | null;
-  /** "direct" (googlevideo URLs, by range), "SABR", or an addon's own stream. */
-  mode: 'direct' | 'SABR' | 'addon';
+  /** "direct" (googlevideo URLs, by range), "SABR", an addon stream, or a local downloaded file. */
+  mode: 'direct' | 'SABR' | 'addon' | 'local';
 }
 
 /** What the queue knows about a track: enough to find it on an addon. */
@@ -100,6 +101,8 @@ export interface LoadOptions {
   youtubeOnly?: boolean;
   /** A music video, heard for its own audio: no addon stands in for it, then or later. */
   isVideo?: boolean;
+  /** True when preloading onto the spare deck while another track plays: defers mid-song upgrades until promoted. */
+  prefetch?: boolean;
 }
 
 /** One track's addon lookup, shared between the start of playback and its second look. */
@@ -165,6 +168,15 @@ export class YouTubeEngine {
   private addonPlaying: { key: string; meta: TrackMeta | null; retried: boolean } | null = null;
   /** A YouTube Music track playing YouTube's own copy: what a second look searches with, and the bitrate it has to beat. */
   private onYouTube: { videoId: string; meta: TrackMeta; kbps: number | null } | null = null;
+  /** A local downloaded audio file is attached directly to this.audio (Shaka detached). */
+  private localPlaying = false;
+  /** Deferred second look for a track preloaded onto the back deck until it becomes active. */
+  private deferredSecondLook: {
+    videoId: string;
+    meta: TrackMeta;
+    kbps: number | null;
+    inFlight: Promise<ResolvedAddonStream | null> | null;
+  } | null = null;
   /** Stops the loaded track's addon lookup and second look; a new load, a stop, or a revert ends them. */
   private trackAbort: AbortController | null = null;
   private preferredCodecs: string[];
@@ -185,7 +197,10 @@ export class YouTubeEngine {
   }
 
   private async ensurePlayer(): Promise<shaka.Player> {
-    if (this.player) return this.player;
+    if (this.player) {
+      if (!this.player.getMediaElement()) await this.player.attach(this.audio);
+      return this.player;
+    }
     shaka.polyfill.installAll();
     if (!shaka.Player.isBrowserSupported()) throw new Error('This browser can’t play YouTube streams (no Media Source Extensions)');
     const player = new shaka.Player();
@@ -206,7 +221,8 @@ export class YouTubeEngine {
       // callback restarts streaming instead, which builds a fresh request.
       streaming: {
         bufferingGoal: 45,
-        rebufferingGoal: 0.01,
+        rebufferingGoal: 0.5,
+        stallSkip: 0,
         bufferBehind: 30,
         retryParameters: { maxAttempts: 1, baseDelay: 1000, backoffFactor: 1, fuzzFactor: 0.5, timeout: 30_000 },
         // A refusal is handled by moving to the next client (onShakaError);
@@ -239,7 +255,7 @@ export class YouTubeEngine {
    */
   async load(
     videoId: string,
-    { startSec = 0, autoplay = true, meta = null, inParty = false, youtubeOnly = false, isVideo = false }: LoadOptions = {},
+    { startSec = 0, autoplay = true, meta = null, inParty = false, youtubeOnly = false, isVideo = false, prefetch = false }: LoadOptions = {},
   ): Promise<LoadedTrack> {
     const generation = ++this.generation;
     this.loading = true;
@@ -247,6 +263,27 @@ export class YouTubeEngine {
     const started = performance.now();
     trackLog.i(`loading at ${startSec.toFixed(1)}s`, videoId);
     try {
+      if (!youtubeOnly) {
+        const local = await resolveLocalDownload(videoId).catch(() => null);
+        this.checkCurrent(generation);
+        if (local) {
+          try {
+            return await this.playLocal(videoId, local, meta, startSec, autoplay, generation, started);
+          } catch (error) {
+            if (error instanceof SupersededError) throw error;
+            this.clearLocalAudio();
+            if (videoId.startsWith('disk:')) {
+              throw new UnplayableError(`Couldn’t play downloaded file (${describe(error)})`);
+            }
+            trackLog.w(`local file playback failed (${describe(error)}); falling back to stream`, videoId);
+          }
+        } else if (videoId.startsWith('disk:')) {
+          throw new UnplayableError('Downloaded file is missing from Music/TamsChord/songs');
+        }
+      }
+
+      // Tear down any previous native local file before re-attaching Shaka MSE to this.audio.
+      this.clearLocalAudio();
       const player = await this.ensurePlayer();
       // An addon row the listener picked: its own stream, nothing else to fall back to.
       if (isAddonKey(videoId)) {
@@ -334,7 +371,18 @@ export class YouTubeEngine {
           if (meta && config.desktop && !isVideo) {
             this.onYouTube = { videoId, meta, kbps: track.stream.bitrateKbps };
             // Started on less than an addon may have: the second look, with the lookup still running handed over.
-            if (lookup && !addonFailed) void this.secondLook(videoId, meta, track.stream.bitrateKbps, lookup.promise, false);
+            if (lookup && !addonFailed) {
+              if (prefetch) {
+                this.deferredSecondLook = {
+                  videoId,
+                  meta,
+                  kbps: track.stream.bitrateKbps,
+                  inFlight: lookup.promise,
+                };
+              } else {
+                void this.secondLook(videoId, meta, track.stream.bitrateKbps, lookup.promise, false);
+              }
+            }
           }
           return track;
         } catch (error) {
@@ -385,8 +433,18 @@ export class YouTubeEngine {
   private abandonTrack() {
     this.trackAbort?.abort();
     this.trackAbort = null;
+    this.deferredSecondLook = null;
     if (this.onYouTube) endUpgrade(this.onYouTube.videoId);
     this.onYouTube = null;
+  }
+
+  /** Starts any deferred mid-song addon upgrade check once a prefetched track starts playing in front. */
+  promotePrefetched(): void {
+    const pending = this.deferredSecondLook;
+    if (!pending) return;
+    this.deferredSecondLook = null;
+    if (this.onYouTube?.videoId !== pending.videoId) return;
+    void this.secondLook(pending.videoId, pending.meta, pending.kbps, pending.inFlight, false);
   }
 
   /** The addon's copy, played; null when it wouldn't play, so YouTube does (and no second look tries it again). */
@@ -627,6 +685,8 @@ export class YouTubeEngine {
     this.proxyMedia = true;
     this.onYouTube = null;
     this.addonPlaying = { key, meta, retried: this.addonPlaying?.key === key ? this.addonPlaying.retried : false };
+    // Keep preloaded/paused decks muted during MSE/Shaka attach & seek so buffer init cannot click on startup.
+    this.audio.muted = !autoplay;
 
     await timed(`${resolved.sourceName} load`, key, () =>
       player.load(proxied(resolved.url), startSec, mimeTypeFor(resolved.transport, resolved.format.codec)),
@@ -647,6 +707,7 @@ export class YouTubeEngine {
     const variant = best ?? variants.find((t) => t.active) ?? null;
 
     if (autoplay) {
+      this.audio.muted = false;
       await this.audio.play().catch((error: unknown) => {
         if (error instanceof DOMException && error.name === 'NotAllowedError') {
           trackLog.w('autoplay was blocked by the browser; waiting for a tap', key);
@@ -730,6 +791,8 @@ export class YouTubeEngine {
     this.direct = null;
     this.proxyMedia = false;
     this.addonPlaying = null;
+    // Keep preloaded/paused decks muted during MSE/Shaka attach & seek so buffer init cannot click on startup.
+    this.audio.muted = !autoplay;
 
     const direct = hasDirectAudio(info);
     const manifest = direct ? await this.directManifest(resolved) : await this.sabrManifest(player, resolved);
@@ -745,6 +808,7 @@ export class YouTubeEngine {
     if (direct) this.direct = resolved;
 
     if (autoplay) {
+      this.audio.muted = false;
       await this.audio.play().catch((error: unknown) => {
         // Autoplay without a gesture is refused; the track is loaded and the
         // play button will start it.
@@ -926,7 +990,7 @@ export class YouTubeEngine {
   /** Resolves once the element has data to play, or rejects after the timeout. */
   private firstAudio(generation: number): Promise<void> {
     const audio = this.audio;
-    if (audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) return Promise.resolve();
+    if (audio.readyState >= (HTMLMediaElement.HAVE_FUTURE_DATA ?? 3)) return Promise.resolve();
     return new Promise((resolve, reject) => {
       const done = () => {
         clearTimeout(timer);
@@ -972,15 +1036,150 @@ export class YouTubeEngine {
       });
   }
 
+  private clearLocalAudio(): void {
+    if (!this.localPlaying) return;
+    this.localPlaying = false;
+    this.audio.muted = false;
+    this.audio.pause();
+    this.audio.removeAttribute('src');
+    this.audio.load();
+  }
+
+  /** Plays a locally saved file directly through Chromium's media engine with Shaka detached cleanly. */
+  private async playLocal(
+    videoId: string,
+    local: ResolvedLocalDownload,
+    meta: TrackMeta | null,
+    startSec: number,
+    autoplay: boolean,
+    generation: number,
+    started: number,
+  ): Promise<LoadedTrack> {
+    if (this.player) {
+      await this.player.unload();
+      if (this.player.getMediaElement()) await this.player.detach();
+    }
+    this.checkCurrent(generation);
+    this.adapter?.dispose();
+    this.adapter = null;
+    this.current = null;
+    this.direct = null;
+    this.proxyMedia = false;
+    this.addonPlaying = null;
+    this.onYouTube = null;
+
+    this.clearLocalAudio();
+    this.localPlaying = true;
+    const audio = this.audio;
+    audio.muted = !autoplay;
+
+    await new Promise<void>((resolve, reject) => {
+      const onLoaded = () => {
+        cleanup();
+        if (generation !== this.generation) reject(new SupersededError('Replaced by a newer load'));
+        else resolve();
+      };
+      const onError = () => {
+        cleanup();
+        const code = audio.error?.code;
+        reject(new Error(code ? `media error ${code}` : 'failed to load downloaded audio'));
+      };
+      const timer = setTimeout(() => {
+        cleanup();
+        reject(new Error(`local audio timed out after ${FIRST_AUDIO_TIMEOUT_MS / 1000}s`));
+      }, FIRST_AUDIO_TIMEOUT_MS);
+      const cleanup = () => {
+        clearTimeout(timer);
+        audio.removeEventListener('loadedmetadata', onLoaded);
+        audio.removeEventListener('error', onError);
+      };
+      audio.addEventListener('loadedmetadata', onLoaded);
+      audio.addEventListener('error', onError);
+      audio.src = local.url;
+      audio.load();
+    });
+    this.checkCurrent(generation);
+
+    const mediaDuration = Number.isFinite(audio.duration) && audio.duration > 0 ? Math.round(audio.duration) : 0;
+    const durationSec = mediaDuration || local.meta?.track.durationSec || meta?.durationSec || 0;
+    if (startSec > 0 && (!durationSec || startSec < durationSec)) {
+      audio.currentTime = startSec;
+    }
+    // Loaded and (if not autoplaying) paused: unmuted now, as AutoMix and the crossfades play a preloaded deck themselves.
+    audio.muted = false;
+
+    if (autoplay) {
+      await audio.play().catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === 'NotAllowedError') {
+          trackLog.w('autoplay was blocked by the browser; waiting for a tap', videoId);
+        } else throw error;
+      });
+    }
+    await this.firstAudio(generation);
+
+    const extCodecMap: Record<string, string> = {
+      flac: 'FLAC',
+      m4a: 'AAC',
+      mp4: 'AAC',
+      aac: 'AAC',
+      alac: 'ALAC',
+      mp3: 'MP3',
+      opus: 'Opus',
+      ogg: 'Vorbis',
+      wav: 'PCM',
+      webm: 'Opus',
+    };
+    const codec = extCodecMap[local.ext.toLowerCase()] ?? local.ext.toUpperCase();
+    const bitrateKbps =
+      local.meta?.sizeBytes && durationSec > 0
+        ? Math.round((local.meta.sizeBytes * 8) / (durationSec * 1000)) || null
+        : null;
+    const format = [codec, bitrateKbps ? `${bitrateKbps}kbps` : null].filter(Boolean).join(' ');
+    const artwork = local.meta?.track.thumbnail ?? meta?.artworkUrl ?? null;
+
+    trackLog.i(`playing local .${local.ext} after ${Math.round(performance.now() - started)}ms`, videoId);
+
+    return {
+      videoId,
+      title: local.meta?.track.title || meta?.title || '',
+      author: local.meta?.track.artists.map((a) => a.name).join(', ') || meta?.artist || '',
+      durationSec,
+      thumbnails: artwork ? [{ url: artwork, width: 0, height: 0 }] : [],
+      client: 'Local Storage',
+      addon: null,
+      format,
+      stream: {
+        codec,
+        itag: null,
+        bitrateKbps,
+        sampleRateHz: codec === 'FLAC' || codec === 'ALAC' ? 44100 : null,
+        channels: 2,
+        bitDepth: codec === 'FLAC' || codec === 'ALAC' ? 16 : null,
+        mode: 'local',
+      },
+      loudnessDb: null,
+    };
+  }
+
+  /** Stops the loaded track cleanly without leaving an audio element playing. */
   async stop(): Promise<void> {
     this.generation++;
     this.abandonTrack();
     this.current = null;
     this.direct = null;
     this.addonPlaying = null;
+    this.audio.muted = false;
     await this.player?.unload();
+    this.clearLocalAudio();
+    const hadAdapter = this.adapter !== null;
     this.adapter?.dispose();
     this.adapter = null;
+    if (hadAdapter) {
+      // SabrStreamingAdapter.dispose() unregisters Shaka's global http/https schemes; restore them so another deck never loses network transport.
+      for (const scheme of ['http', 'https', MEDIA_SCHEME]) {
+        shaka.net.NetworkingEngine.registerScheme(scheme, shaka.net.HttpFetchPlugin.parse, shaka.net.NetworkingEngine.PluginPriority.FALLBACK);
+      }
+    }
     collectGarbage();
   }
 }

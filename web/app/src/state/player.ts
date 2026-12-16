@@ -1,6 +1,6 @@
 import type { DetectedExtension } from '@tamschord/shared/bridge';
 import { create } from 'zustand';
-import type { Track } from '@/data/music/types';
+import { isDeviceTrack, type Track } from '@/data/music/types';
 import { extensionQueryKey } from '@/extension/useExtension';
 import { artworkAtPixels } from '@/lib/artwork';
 import { queryClient } from '@/lib/queryClient';
@@ -20,9 +20,11 @@ import {
   type QueueEntry,
   type QueueSource,
 } from '@/playback/queue/timeline';
+import { pickNextPrefetchEntry, PREFETCH_GRACE_MS } from '@/playback/queue/prefetch';
 import { summary } from '@/addons/format';
 import type { ResolvedAddonStream } from '@/addons/resolve';
 import { equalPowerCrossfade } from '@/playback/equalPowerFade';
+import { hasLocalDownload } from '@/playback/downloadedStore';
 import { useKaraoke } from '@/playback/karaoke/store';
 import { trackLog } from '@/playback/trackLog';
 import type { LoadedTrack, SourceMergeResult, StreamStats, TrackMeta, YouTubeEngine } from '@/playback/youtube/engine';
@@ -81,6 +83,8 @@ interface Settings {
   showNerdStats: boolean;
   /** Play a music video as its catalogue song (the phone's "Prefer music-only version"). */
   preferMusicOnly: boolean;
+  /** Sync the last played song across Desktop and Mobile signed in with the same YouTube account. */
+  syncSong: boolean;
 }
 
 interface PlayerState extends Settings {
@@ -100,6 +104,8 @@ interface PlayerState extends Settings {
   automixState: AutoDJSnapshot | null;
   /** A loop mix is playing from its decks: read the position from getPlayhead(), not the element. */
   mixing: boolean;
+  /** True while a song radio station replaced the normal queue. */
+  radioActive: boolean;
 
   /** Plays [tracks] as the context (an album, a playlist), from [startIndex]. */
   playTracks: (tracks: Track[], startIndex: number, source: QueueSource) => void;
@@ -110,6 +116,8 @@ interface PlayerState extends Settings {
    * already playing keeps playing and its station replaces what's after it.
    */
   startRadio: (track: Track) => Promise<void>;
+  /** Cancels the active radio station and restores the normal queue before radio started. */
+  stopRadio: () => void;
   /** Plays a bare video id (the Debug page). */
   playVideo: (videoId: string, hint?: Partial<Omit<NowPlaying, 'videoId'>>) => Promise<void>;
   playNext: (tracks: Track[], source?: QueueSource | null) => void;
@@ -126,6 +134,7 @@ interface PlayerState extends Settings {
   togglePlay: () => void;
   seek: (seconds: number) => void;
   toggleShuffle: () => void;
+  setRepeat: (repeat: RepeatMode) => void;
   cycleRepeat: () => void;
   setAutoplay: (on: boolean) => void;
   setVolume: (volume: number) => void;
@@ -135,6 +144,7 @@ interface PlayerState extends Settings {
   setAutomixBars: (bars: number) => void;
   setShowNerdStats: (on: boolean) => void;
   setPreferMusicOnly: (on: boolean) => void;
+  setSyncSong: (on: boolean) => void;
 }
 
 // ---- Settings, kept across visits ---------------------------------------------------
@@ -151,6 +161,7 @@ const DEFAULT_SETTINGS: Settings = {
   automixBars: 16,
   showNerdStats: false,
   preferMusicOnly: false,
+  syncSong: true,
 };
 
 function loadSettings(): Settings {
@@ -162,10 +173,11 @@ function loadSettings(): Settings {
 }
 
 function saveSettings(state: Settings) {
-  const { shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats, preferMusicOnly } = state;
+  const { shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats, preferMusicOnly, syncSong } =
+    state;
   localStorage.setItem(
     SETTINGS_KEY,
-    JSON.stringify({ shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats, preferMusicOnly }),
+    JSON.stringify({ shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats, preferMusicOnly, syncSong }),
   );
 }
 
@@ -186,10 +198,28 @@ let active = 0;
  * loaded. Cleared once `startAt` or `prefetchRestoredTrack` finishes loading.
  */
 let restoredPositionSec: number | null = null;
+/** True while the active track was restored on startup (device cache or YouTube sync) rather than freshly started. */
+let restoredTrackActive = false;
+
+export function isRestoredPlayback(): boolean {
+  return restoredTrackActive;
+}
 /** Background prefetch state for a restored/synced track before the user clicks Play. */
 let prefetching: { token: number; videoId: string; startPlay: boolean; seekToSec: number | null } | null = null;
 let prefetchedVideoId: string | null = null;
 let applyingPrefetch = false;
+
+/** Background read-ahead of the next upcoming track onto the spare deck while the front track plays. */
+interface NextPrefetch {
+  token: number;
+  videoId: string;
+  ready: boolean;
+  track: LoadedTrack | null;
+  promise: Promise<LoadedTrack | null>;
+}
+let nextPrefetch: NextPrefetch | null = null;
+let nextPrefetchToken = 0;
+let nextPrefetchTimer: number | null = null;
 
 export function isApplyingPrefetch(): boolean {
   return applyingPrefetch;
@@ -220,6 +250,8 @@ export function revertToOriginal(): boolean {
  * underneath). The lyrics and the seek bars read this.
  */
 export function getPlayhead(): { sec: number; paused: boolean } | null {
+  const r = remote();
+  if (r) return r.playhead();
   const audio = getAudio();
   const { mixing, nowPlaying } = usePlayer.getState();
   if (mixing && graph && nowPlaying) {
@@ -232,6 +264,13 @@ export function getPlayhead(): { sec: number; paused: boolean } | null {
   }
   if (nowPlaying && restoredPositionSec !== null) return { sec: restoredPositionSec, paused: true };
   return null;
+}
+
+/** Delay between decoding and audible output, excluding the phone's own clock. */
+export function getAudioOutputDelaySec(): number {
+  const ctx = graph?.ctx;
+  if (!ctx || remote()) return 0;
+  return Math.min(0.6, Math.max(0, (ctx.baseLatency || 0) + (ctx.outputLatency || 0)));
 }
 
 /** Live runtime snapshot of the active Web Audio / HTMLAudioElement graph for the Audio Pipeline dialog. */
@@ -279,6 +318,10 @@ export function getAudioPipelineRuntime(): AudioPipelineRuntime {
 /** The running Automix blend's beat (phase 0 on the beat), for the seek bar's pulse; null between blends. */
 export function getMixBeat(): { phase: number | null } | null {
   return graph?.dj.mixBeat() ?? null;
+}
+
+export function getMixProgress(): number | null {
+  return graph?.dj.mixProgress() ?? null;
 }
 
 function getDecks(): Promise<Deck[]> {
@@ -526,17 +569,34 @@ useKaraoke.subscribe((state, before) => {
   });
 });
 
+/** syncAutomix held the mix back until something plays. */
+let automixDeferred = false;
+
+/** Unmutes a deck that may have been prefetched silently and starts element playback. */
+function playDeckAudio(audio: HTMLAudioElement): Promise<void> {
+  audio.muted = false;
+  return audio.play();
+}
+
 /** Starts or stops the mix loop to match the setting; the first start builds the graph. */
 function syncAutomix() {
-  if (!usePlayer.getState().automix) {
+  const { automix, status } = usePlayer.getState();
+  automixDeferred = false;
+  if (!automix || inParty()) {
+    graph?.dj.stop();
+    return;
+  }
+  // Restoring a paused queue must not open the audio device.
+  if (status !== 'playing' && status !== 'buffering') {
+    automixDeferred = true;
     graph?.dj.stop();
     return;
   }
   void ensureAutomix().then((g) => {
-    const { automix, automixBars } = usePlayer.getState();
-    if (!g || !automix) return;
+    const current = usePlayer.getState();
+    if (!g || !current.automix || inParty() || (current.status !== 'playing' && current.status !== 'buffering')) return;
     void g.ctx.resume();
-    g.dj.transitionBars = automixBars;
+    g.dj.transitionBars = current.automixBars;
     g.dj.start();
   });
 }
@@ -619,6 +679,7 @@ function convertMusicOnly(at: number): Promise<void> {
   }
   const entry = usePlayer.getState().queue[at];
   if (!entry) return Promise.resolve();
+  if (isDeviceTrack(entry.track.videoId) || hasLocalDownload(entry.track.videoId)) return Promise.resolve();
   if (musicOnlyAnswered.has(entry.track.videoId)) {
     console.warn('[music-only] already answered', entry.track.videoId);
     return Promise.resolve();
@@ -688,7 +749,48 @@ let partyHooks: PartyHooks | null = null;
 export function setPartyHooks(hooks: PartyHooks | null): void {
   partyHooks = hooks;
 }
+
+/** Hold the mix on joining, even mid-fade, without changing the user's settings. */
+export function syncPartyMixing(): void {
+  if (inParty()) cancelCrossfade();
+  syncAutomix();
+}
 const intent = () => partyHooks?.onIntent();
+
+// ---- TamsChord Connect (connect/session.ts) ---------------------------------------------
+//
+// While a phone is the one playing and this computer its remote, a song picked
+// here plays there: [remoteHooks] takes it before the local player does.
+
+export interface RemoteHooks {
+  /** A phone is the one playing: the store mirrors it, and its controls are sent there. */
+  active(): boolean;
+  /** True when the phone took it. */
+  playTracks(tracks: Track[], startIndex: number): boolean;
+  togglePlay(): void;
+  next(): void;
+  previous(): void;
+  seek(seconds: number): void;
+  jumpTo(index: number): void;
+  setVolume(volume: number): void;
+  cycleRepeat(): void;
+  toggleShuffle(): void;
+  playhead(): { sec: number; paused: boolean } | null;
+  /**
+   * This computer plays a phone's queue for it: the phone keeps the order it
+   * came in, so Shuffle goes there and the new order comes back. True when
+   * the phone took it.
+   */
+  shuffleForPhone(on: boolean): boolean;
+}
+
+let remoteHooks: RemoteHooks | null = null;
+export function setRemoteHooks(hooks: RemoteHooks | null): void {
+  remoteHooks = hooks;
+}
+/** The player shows (and drives) a phone's playback; this computer's own audio is paused underneath. */
+export const isRemote = () => !!remoteHooks?.active();
+const remote = () => (remoteHooks?.active() ? remoteHooks : null);
 const inParty = () => !!partyHooks?.inParty();
 
 // ---- Store ------------------------------------------------------------------------
@@ -697,6 +799,9 @@ const inParty = () => !!partyHooks?.inParty();
 let loadToken = 0;
 /** Canonical positions of the queue before shuffle, for turning it off again. */
 let canonical: Map<string, number> | null = null;
+/** Snapshot of the queue before Start Radio replaced it, so cancelling radio restores the normal queue. */
+let radioRestore: { queue: QueueEntry[]; index: number; canonical: Map<string, number> | null } | null = null;
+let radioToken = 0;
 
 export const usePlayer = create<PlayerState>()((set, get) => ({
   ...loadSettings(),
@@ -710,27 +815,34 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   nextPulse: 0,
   automixState: null,
   mixing: false,
+  radioActive: false,
 
   playTracks(tracks, startIndex, source) {
     if (!tracks.length) return;
+    if (remoteHooks?.playTracks(tracks, startIndex)) return;
+    radioRestore = null;
+    radioToken++;
     const { queue, index, shuffle } = get();
     const built = buildContextQueue(queue, index, tracks, startIndex, source);
     if (shuffle) {
       canonical = positions(built.timeline);
-      set({ queue: shuffledStartingOrder(built.timeline, built.startIndex) });
+      set({ queue: shuffledStartingOrder(built.timeline, built.startIndex), radioActive: false });
       void startAt(0);
     } else {
       canonical = null;
-      set({ queue: built.timeline });
+      set({ queue: built.timeline, radioActive: false });
       void startAt(built.startIndex);
     }
     intent();
   },
 
   playTrack(track, source) {
+    if (remoteHooks?.playTracks([track], 0)) return;
+    radioRestore = null;
+    radioToken++;
     const { queue, index } = get();
     canonical = null;
-    set({ queue: buildOneOffQueue(queue, index, track, source) });
+    set({ queue: buildOneOffQueue(queue, index, track, source), radioActive: false });
     void startAt(0);
     intent();
   },
@@ -738,13 +850,17 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   async startRadio(track) {
     const source: QueueSource = { title: `${track.title} Radio`, type: 'radio', id: `RDAMVM${track.videoId}` };
     const before = get();
+    const myRadioToken = ++radioToken;
+    if (!before.radioActive && before.queue.length > 0 && before.index >= 0) {
+      radioRestore = { queue: before.queue, index: before.index, canonical };
+    }
     const alreadyPlaying = before.queue[before.index]?.track.videoId === track.videoId;
     if (alreadyPlaying) {
       // The song plays on; the rest of the queue is about to be its station.
-      set({ queue: before.queue.slice(0, before.index + 1) });
+      set({ queue: before.queue.slice(0, before.index + 1), radioActive: true });
     } else {
       canonical = null;
-      set({ queue: [asEntry(track, 'context', source)] });
+      set({ queue: [asEntry(track, 'context', source)], radioActive: true });
       void startAt(0);
     }
     intent();
@@ -752,8 +868,8 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
       const { fetchRadio } = await import('@/data/music/api');
       const { candidates, seedIsVideo } = await fetchRadio(track.videoId);
       const now = get();
-      // Moved on while the station loaded: it's no longer wanted.
-      if (now.queue[now.index]?.track.videoId !== track.videoId) return;
+      // Cancelled or moved on while the station loaded: no longer wanted.
+      if (myRadioToken !== radioToken || !now.radioActive || now.queue[now.index]?.track.videoId !== track.videoId) return;
       const extra = extendStation(
         now.queue.map((e) => e.track),
         candidates,
@@ -767,6 +883,38 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
       trackLog.w(`couldn't load the radio: ${String(error)}`, track.videoId);
       throw error;
     }
+  },
+
+  stopRadio() {
+    radioToken++;
+    const saved = radioRestore;
+    radioRestore = null;
+    const { queue, index, nowPlaying } = get();
+    const current = queue[index] ?? null;
+
+    if (saved && saved.queue.length > 0) {
+      canonical = saved.canonical;
+      const matchIdx = current
+        ? saved.queue.findIndex((e) => e.entryId === current.entryId || e.track.videoId === current.track.videoId)
+        : nowPlaying
+          ? saved.queue.findIndex((e) => e.track.videoId === nowPlaying.videoId)
+          : -1;
+      if (matchIdx >= 0) {
+        set({ queue: saved.queue, index: matchIdx, radioActive: false });
+        intent();
+        return;
+      }
+      if (current) {
+        const tail = saved.queue.slice(saved.index + 1).filter((e) => e.entryId !== current.entryId);
+        set({ queue: [current, ...tail], index: 0, radioActive: false });
+        intent();
+        return;
+      }
+    }
+
+    const filtered = queue.filter((e, i) => i <= index || e.source?.type !== 'radio');
+    set({ queue: filtered, radioActive: false });
+    intent();
   },
 
   async playVideo(videoId, hint = {}) {
@@ -797,6 +945,8 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   },
 
   jumpTo(target) {
+    const r = remote();
+    if (r) return r.jumpTo(target);
     const { queue, index } = get();
     if (target === index) return;
     const jumped = applyJump(queue, index, target);
@@ -833,11 +983,15 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
 
   next() {
     set((s) => ({ nextPulse: s.nextPulse + 1 }));
+    const r = remote();
+    if (r) return r.next();
     void advance(false).then(intent);
   },
 
   previous() {
     set((s) => ({ prevPulse: s.prevPulse + 1 }));
+    const r = remote();
+    if (r) return r.previous();
     const { index, queue, repeat } = get();
     const audio = getAudio();
     if (audio && audio.currentTime > BACK_RESTARTS_AFTER_SEC) return get().seek(0);
@@ -848,6 +1002,8 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   },
 
   togglePlay() {
+    const r = remote();
+    if (r) return r.togglePlay();
     // A loop mix holds both elements paused: settle it onto a playing song first.
     if (graph?.dj.loopMixing) cancelCrossfade();
     const audio = getAudio();
@@ -864,12 +1020,14 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     if (resuming) void graph?.ctx.resume();
     // A listener in a party the host has locked: the press moves this device alone.
     if (partyHooks?.onLockedTransport(resuming)) return;
-    if (!audio || status === 'error') {
+    if (!audio || status === 'error' || (restoredPositionSec !== null && prefetchedVideoId !== nowPlaying.videoId)) {
       // A stopped, restored, or failed track starts again from where it was.
-      void startAt(index, { startSec: audio?.currentTime ?? restoredPositionSec ?? 0 });
+      const fallbackStart = restoredPositionSec ?? audio?.currentTime ?? 0;
+      void startAt(index, { startSec: audio && prefetchedVideoId === nowPlaying.videoId ? audio.currentTime : fallbackStart });
     } else if (audio.paused) {
+      decks?.[active]?.engine.promotePrefetched();
       // In a party, a resume waits for the instant the server schedules for everyone.
-      if (!partyHooks?.shouldDeferPlay()) void audio.play().catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`));
+      if (!partyHooks?.shouldDeferPlay()) void playDeckAudio(audio).catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`));
     } else {
       cancelCrossfade();
       audio.pause();
@@ -878,6 +1036,8 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   },
 
   seek(seconds) {
+    const r = remote();
+    if (r) return r.seek(seconds);
     const audio = getAudio();
     const { nowPlaying } = get();
     if (!audio || (prefetching && nowPlaying && prefetching.videoId === nowPlaying.videoId)) {
@@ -892,10 +1052,17 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     cancelCrossfade();
     audio.currentTime = Math.max(0, Math.min(seconds, audio.duration || seconds));
     updatePositionState();
+    for (const listener of userSeekListeners) listener();
     intent();
   },
 
   toggleShuffle() {
+    const r = remote();
+    if (r) return r.toggleShuffle();
+    if (remoteHooks?.shuffleForPhone(!get().shuffle)) {
+      set({ shuffle: !get().shuffle });
+      return;
+    }
     const { queue, index, shuffle } = get();
     const head = queue.slice(0, index + 1);
     const upcoming = queue.slice(index + 1);
@@ -917,11 +1084,25 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     saveSettings(get());
   },
 
-  cycleRepeat() {
-    const repeat: RepeatMode = { off: 'all', all: 'one', one: 'off' }[get().repeat] as RepeatMode;
+  setRepeat(repeat) {
+    const r = remote();
+    if (r) {
+      // A phone is playing: it only takes "next mode", so step round to the one asked for.
+      const order: RepeatMode[] = ['off', 'all', 'one'];
+      const steps = (order.indexOf(repeat) - order.indexOf(get().repeat) + 3) % 3;
+      for (let i = 0; i < steps; i++) r.cycleRepeat();
+      return;
+    }
     set({ repeat });
     saveSettings(get());
     if (repeat === 'off') void refillAutoplay(true);
+  },
+
+  cycleRepeat() {
+    const r = remote();
+    if (r) return r.cycleRepeat();
+    const repeat: RepeatMode = { off: 'all', all: 'one', one: 'off' }[get().repeat] as RepeatMode;
+    get().setRepeat(repeat);
   },
 
   setAutoplay(autoplay) {
@@ -936,6 +1117,8 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   },
 
   setVolume(volume) {
+    const r = remote();
+    if (r) return r.setVolume(Math.min(1, Math.max(0, volume)));
     set({ volume: Math.min(1, Math.max(0, volume)), muted: false });
     applyVolumes();
     saveSettings(get());
@@ -968,6 +1151,11 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
 
   setShowNerdStats(showNerdStats) {
     set({ showNerdStats });
+    saveSettings(get());
+  },
+
+  setSyncSong(syncSong) {
+    set({ syncSong });
     saveSettings(get());
   },
 
@@ -1027,13 +1215,15 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
   const state = usePlayer.getState();
   let entry = state.queue[at];
   if (!entry) return;
+  restoredTrackActive = false;
   prefetching = null;
   prefetchedVideoId = null;
   restoredPositionSec = null;
+  cancelNextPrefetch(false);
   cancelCrossfade();
   const token = ++loadToken;
 
-  if (!extensionReady()) {
+  if (!extensionReady() && !hasLocalDownload(entry.track.videoId)) {
     usePlayer.setState({
       index: at,
       nowPlaying: { ...hintOf(entry.track), title: entry.track.title || 'Can’t play this here yet' },
@@ -1046,8 +1236,8 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
   usePlayer.setState({ index: at, nowPlaying: hintOf(entry.track, entry.aliasVideoIds), status: 'loading', error: null });
   updateMediaSession(usePlayer.getState().nowPlaying);
   try {
-    // Prefer Music Only: the song, not the video, is what the deck loads.
-    if (musicOnlyActive()) {
+    // Prefer Music Only: downloaded tracks play directly from disk without remote swaps.
+    if (musicOnlyActive() && !hasLocalDownload(entry.track.videoId) && !isDeviceTrack(entry.track.videoId)) {
       await convertMusicOnly(at);
       if (token !== loadToken) return;
       const converted = usePlayer.getState().queue[at];
@@ -1059,6 +1249,7 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
       }
     }
     const all = await getDecks();
+    if (token !== loadToken) return;
     const deck = all[active]!;
     all[1 - active]!.engine.stop().catch(() => {});
     deck.gain = 1;
@@ -1116,14 +1307,16 @@ async function advance(auto: boolean, autoplay = true): Promise<void> {
     return;
   }
   if (plan.kind === 'repeat-one') {
+    restoredTrackActive = false;
     const audio = getAudio();
     if (audio) {
       audio.currentTime = 0;
-      if (autoplay) void audio.play();
+      if (autoplay) void playDeckAudio(audio);
       else usePlayer.setState({ status: 'paused' });
     }
     return;
   }
+  if (autoplay && (await tryPromoteNextPrefetch(plan))) return;
   usePlayer.setState({ queue: plan.queue });
   await startAt(plan.index, { auto, autoplay });
 }
@@ -1140,6 +1333,7 @@ function afterTrackStarted() {
   }
   void refillAutoplay();
   warmNextAddonSearch();
+  scheduleNextPrefetch();
 }
 
 /** Asks the addons about the next track ahead of time, so it starts without waiting on their search. */
@@ -1148,6 +1342,169 @@ function warmNextAddonSearch() {
   const next = queue[index + 1]?.track;
   if (!next || !next.title) return;
   void import('@/addons/resolve').then(({ warmAddonSearch }) => warmAddonSearch(metaOf(next)));
+}
+
+function clearPrefetchTimer() {
+  if (nextPrefetchTimer !== null) {
+    clearTimeout(nextPrefetchTimer);
+    nextPrefetchTimer = null;
+  }
+}
+
+function cancelNextPrefetch(stopBackDeck = true) {
+  clearPrefetchTimer();
+  nextPrefetchToken++;
+  const had = nextPrefetch !== null;
+  nextPrefetch = null;
+  if (stopBackDeck && had && decks && !fade && !graph?.dj.mixing && !mixLoaded) {
+    void decks[1 - active]!.engine.stop().catch(() => {});
+  }
+}
+
+function currentPrefetchTarget() {
+  const state = usePlayer.getState();
+  return pickNextPrefetchEntry({
+    status: state.status,
+    automix: state.automix,
+    inParty: inParty(),
+    stopAfterTrack: Boolean(stopAfterTrack),
+    fadeActive: Boolean(fade),
+    mixing: Boolean(graph?.dj.mixing || mixLoaded),
+    nextPlan: planNext(true),
+  });
+}
+
+function scheduleNextPrefetch() {
+  clearPrefetchTimer();
+  const target = currentPrefetchTarget();
+  if (!target || !decks || (!extensionReady() && !hasLocalDownload(target.entry.track.videoId))) return;
+  if (nextPrefetch?.videoId === target.entry.track.videoId) return;
+  nextPrefetchTimer = window.setTimeout(() => {
+    nextPrefetchTimer = null;
+    void runNextPrefetch();
+  }, PREFETCH_GRACE_MS);
+}
+
+async function runNextPrefetch(): Promise<void> {
+  let target = currentPrefetchTarget();
+  if (!target || !decks || (!extensionReady() && !hasLocalDownload(target.entry.track.videoId))) return;
+  if (
+    musicOnlyActive() &&
+    !musicOnlyAnswered.has(target.entry.track.videoId) &&
+    !hasLocalDownload(target.entry.track.videoId) &&
+    !isDeviceTrack(target.entry.track.videoId)
+  ) {
+    await convertMusicOnly(target.index);
+    target = currentPrefetchTarget();
+    if (!target || !decks || (!extensionReady() && !hasLocalDownload(target.entry.track.videoId))) return;
+  }
+  const { entry } = target;
+  const videoId = entry.track.videoId;
+  if (nextPrefetch?.videoId === videoId) return;
+  cancelNextPrefetch(true);
+
+  const pToken = ++nextPrefetchToken;
+  const back = decks[1 - active]!;
+  back.gain = 1;
+  applyVolumes();
+
+  const promise = back.engine
+    .load(videoId, {
+      startSec: 0,
+      autoplay: false,
+      meta: metaOf(entry.track),
+      inParty: inParty(),
+      prefetch: true,
+    })
+    .then((track) => {
+      if (!nextPrefetch || nextPrefetch.token !== pToken || decks?.[1 - active] !== back) return null;
+      nextPrefetch.ready = true;
+      nextPrefetch.track = track;
+      trackLog.d('prefetched next track ready', videoId);
+      return track;
+    })
+    .catch((error: unknown) => {
+      if (nextPrefetch?.token === pToken) nextPrefetch = null;
+      if (!(error instanceof Error && error.name === 'SupersededError')) {
+        trackLog.d(`next-track prefetch skipped: ${String(error)}`, videoId);
+      }
+      return null;
+    });
+
+  nextPrefetch = { token: pToken, videoId, ready: false, track: null, promise };
+}
+
+function syncNextPrefetch() {
+  const plan = planNext(true);
+  const nextId = plan?.kind === 'index' ? (plan.queue[plan.index]?.track.videoId ?? null) : null;
+  if (nextPrefetch && nextPrefetch.videoId !== nextId) {
+    cancelNextPrefetch(true);
+  }
+  const target = currentPrefetchTarget();
+  if (!target) {
+    clearPrefetchTimer();
+    if (nextPrefetch && !nextPrefetch.ready) cancelNextPrefetch(true);
+    return;
+  }
+  if (nextPrefetch?.videoId === target.entry.track.videoId) return;
+  scheduleNextPrefetch();
+}
+
+usePlayer.subscribe((state, prev) => {
+  if (
+    state.status !== prev.status ||
+    state.index !== prev.index ||
+    state.queue !== prev.queue ||
+    state.repeat !== prev.repeat ||
+    state.automix !== prev.automix ||
+    state.preferMusicOnly !== prev.preferMusicOnly
+  ) {
+    syncNextPrefetch();
+  }
+});
+
+async function tryPromoteNextPrefetch(plan: { kind: 'index'; queue: QueueEntry[]; index: number }): Promise<boolean> {
+  restoredTrackActive = false;
+  if (!decks || fade || graph?.dj.mixing || mixLoaded) return false;
+  const entry = plan.queue[plan.index];
+  if (!entry || !nextPrefetch || nextPrefetch.videoId !== entry.track.videoId) return false;
+
+  const job = nextPrefetch;
+  const token = ++loadToken;
+  if (!job.ready) {
+    usePlayer.setState({
+      queue: plan.queue,
+      index: plan.index,
+      nowPlaying: hintOf(entry.track, entry.aliasVideoIds),
+      status: 'loading',
+      error: null,
+    });
+    updateMediaSession(usePlayer.getState().nowPlaying);
+    const loaded = await job.promise;
+    if (token !== loadToken) return true;
+    if (!loaded || !decks || nextPrefetch !== job || !job.ready || !job.track) return false;
+  }
+
+  if (!job.track || !decks) return false;
+  nextPrefetch = null;
+  clearPrefetchTimer();
+  const front = decks[active]!;
+  const back = decks[1 - active]!;
+  if (back.audio.currentTime > 0.05) back.audio.currentTime = 0;
+  active = 1 - active;
+  void front.engine.stop().catch(() => {});
+  back.gain = 1;
+  applyVolumes();
+  if (!partyHooks?.shouldDeferPlay()) {
+    void playDeckAudio(back.audio).catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`, entry.track.videoId));
+  }
+  back.engine.promotePrefetched();
+  usePlayer.setState((s) => ({ queue: plan.queue, index: plan.index, deck: s.deck + 1, status: 'playing', error: null }));
+  applyTrack(job.track, entry.track, entry.aliasVideoIds);
+  afterTrackStarted();
+  convertNextMusicOnly();
+  syncAutomix();
+  return true;
 }
 
 // ---- AutoPlay ---------------------------------------------------------------------
@@ -1181,10 +1538,10 @@ function refillAutoplay(force = false, anySeed = false): Promise<void> {
   if (needed <= 0) return Promise.resolve();
   // Seeded from the playing track (loadAutoplayForCurrentTrack), not the queue's tail.
   const playing = queue[index]?.track;
-  // An addon's row (src:…) has no YouTube radio: the latest YouTube track before it seeds instead.
-  const seedable = (id: string) => !exhaustedSeeds.has(id) && !id.startsWith('src:');
+  // An addon or disk-only track has no YouTube radio: the latest YouTube track before it seeds instead.
+  const seedable = (id: string) => !exhaustedSeeds.has(id) && !isDeviceTrack(id);
   let seed = playing;
-  if (seed && !seedable(seed.videoId) && (anySeed || seed.videoId.startsWith('src:'))) {
+  if (seed && !seedable(seed.videoId) && (anySeed || isDeviceTrack(seed.videoId))) {
     seed = queue
       .slice(0, index)
       .reverse()
@@ -1243,7 +1600,7 @@ function ensureAutoplay() {
   if (!autoplay || repeat !== 'off' || index < 0 || status !== 'playing' || partyHooks?.inParty()) return;
   if (index + 1 < queue.length || refilling) return;
   // Only addon rows so far: no YouTube radio to ask for (refillAutoplay's seed).
-  if (queue.slice(0, index + 1).every((e) => e.track.videoId.startsWith('src:'))) return;
+  if (queue.slice(0, index + 1).every((e) => isDeviceTrack(e.track.videoId))) return;
   const now = Date.now();
   if (now - lastEmptyRetry < EMPTY_RETRY_MS) return;
   lastEmptyRetry = now;
@@ -1279,6 +1636,7 @@ function cancelCrossfade() {
   if (!decks) return;
   // Whichever deck isn't in front stops; the one in front plays on at full volume.
   void decks[1 - active]!.engine.stop().catch(() => {});
+  decks[active]!.audio.muted = false;
   decks[active]!.gain = 1;
   applyVolumes();
   if (wasPending) loadToken++;
@@ -1289,7 +1647,7 @@ function maybeCrossfade() {
   const state = usePlayer.getState();
   if (!decks || fade || stopAfterTrack || state.automix || !state.crossfadeSec || state.status !== 'playing') return;
   // Karaoke cuts the front deck only, so tracks change with a straight cut while it is on.
-  if (useKaraoke.getState().on) return;
+  if (useKaraoke.getState().on || inParty()) return;
   const front = decks[active]!;
   const remaining = front.audio.duration - front.audio.currentTime;
   if (!Number.isFinite(remaining) || remaining > state.crossfadeSec || remaining < 1) return;
@@ -1297,8 +1655,13 @@ function maybeCrossfade() {
   if (!plan || plan.kind !== 'index') return;
 
   const entry = plan.queue[plan.index]!;
-  // Prefer Music Only: wait for the song before starting the next track, never the video.
-  if (musicOnlyActive() && !musicOnlyAnswered.has(entry.track.videoId)) {
+  // Prefer Music Only: downloaded tracks play directly from disk without remote swaps.
+  if (
+    musicOnlyActive() &&
+    !musicOnlyAnswered.has(entry.track.videoId) &&
+    !hasLocalDownload(entry.track.videoId) &&
+    !isDeviceTrack(entry.track.videoId)
+  ) {
     void convertMusicOnly(plan.index);
     return;
   }
@@ -1308,10 +1671,34 @@ function maybeCrossfade() {
   fade = { token, frame: 0, pending: true };
   back.gain = 0;
   applyVolumes();
+
+  const matchingPrefetch = nextPrefetch && nextPrefetch.videoId === entry.track.videoId ? nextPrefetch : null;
+  if (matchingPrefetch) {
+    nextPrefetch = null;
+    clearPrefetchTimer();
+  } else {
+    cancelNextPrefetch(false);
+  }
   trackLog.i(`crossfading into the next track over ${Math.round(remaining)}s`, entry.track.videoId);
 
-  back.engine
-    .load(entry.track.videoId, { autoplay: true, meta: metaOf(entry.track), inParty: inParty() })
+  const loadFadeTrack = matchingPrefetch
+    ? (matchingPrefetch.ready && matchingPrefetch.track
+        ? Promise.resolve(matchingPrefetch.track)
+        : matchingPrefetch.promise
+      ).then((track) => {
+        if (track) {
+          if (back.audio.currentTime > 0.05) back.audio.currentTime = 0;
+          if (back.audio.paused && !partyHooks?.shouldDeferPlay()) {
+            void playDeckAudio(back.audio).catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`, entry.track.videoId));
+          }
+          back.engine.promotePrefetched();
+          return track;
+        }
+        return back.engine.load(entry.track.videoId, { autoplay: true, meta: metaOf(entry.track), inParty: inParty() });
+      })
+    : back.engine.load(entry.track.videoId, { autoplay: true, meta: metaOf(entry.track), inParty: inParty() });
+
+  loadFadeTrack
     .then((track) => {
       if (!fade || fade.token !== token || !decks) return;
       fade.pending = false;
@@ -1374,7 +1761,7 @@ const VERSION_FADE_MS = 1000;
 export async function convertVersion(): Promise<void> {
   const { queue, index } = usePlayer.getState();
   const entry = queue[index];
-  if (!entry || !decks || inParty() || entry.track.videoId.startsWith('src:')) return;
+  if (!entry || !decks || inParty() || isDeviceTrack(entry.track.videoId)) return;
   const { otherVersionOf, markMissing, useVersionSwitch } = await import('@/playback/versionSwitch');
   if (useVersionSwitch.getState().switching) return;
   const stillHere = () => usePlayer.getState().queue[usePlayer.getState().index]?.entryId === entry.entryId;
@@ -1402,6 +1789,7 @@ async function swapVersion(entry: QueueEntry, target: Track, map: { map(ms: numb
   }
   const front = decks[active]!;
   const back = decks[1 - active]!;
+  cancelNextPrefetch(false);
   const wasPlaying = !front.audio.paused;
   // Where this moment of the playing cut is in the other one.
   const landing = () => {
@@ -1456,6 +1844,7 @@ async function swapVersion(entry: QueueEntry, target: Track, map: { map(ms: numb
     from.gain = 1;
     void from.engine.stop().catch(() => {});
     applyVolumes();
+    syncNextPrefetch();
   };
   if (!wasPlaying) return finish();
   const started = performance.now();
@@ -1506,6 +1895,7 @@ async function swapSourceUpgrade(
   }
   const front = fromDeck;
   const back = decks[1 - active]!;
+  cancelNextPrefetch(false);
   const token = ++loadToken;
   fade = { token, frame: 0, pending: true };
   back.gain = 0;
@@ -1553,7 +1943,7 @@ async function swapSourceUpgrade(
   const stillPlaying = !front.audio.paused;
   if (stillPlaying) {
     try {
-      await back.audio.play();
+      await playDeckAudio(back.audio);
     } catch (error: unknown) {
       if (error instanceof DOMException && error.name === 'NotAllowedError') {
         trackLog.w('autoplay was blocked by the browser during source merge', videoId);
@@ -1568,6 +1958,7 @@ async function swapSourceUpgrade(
         return 'cancelled';
       }
     }
+    if (fade?.token !== token || !decks || decks[active] !== front) return 'cancelled';
     const postPlayDrift = Math.abs(back.audio.currentTime - front.audio.currentTime);
     if (postPlayDrift > 0.045) {
       back.audio.currentTime = Math.max(0, front.audio.currentTime);
@@ -1589,6 +1980,7 @@ async function swapSourceUpgrade(
     from.gain = 1;
     void from.engine.stop().catch(() => {});
     applyVolumes();
+    syncNextPrefetch();
   };
 
   if (!stillPlaying || !wasPlaying) {
@@ -1652,6 +2044,13 @@ export function onTrackEnded(listener: () => void): () => void {
   return () => endedListeners.delete(listener);
 }
 
+const userSeekListeners = new Set<() => void>();
+/** Called when the user seeks while an audio element is already loaded (even when paused). */
+export function onUserSeek(listener: () => void): () => void {
+  userSeekListeners.add(listener);
+  return () => userSeekListeners.delete(listener);
+}
+
 /** The elements' own events are the source of truth for play state; only the deck in front speaks. */
 function bindElement(deck: Deck, n: number) {
   const element = deck.audio;
@@ -1661,6 +2060,7 @@ function bindElement(deck: Deck, n: number) {
     if (prefetching && !prefetching.startPlay) return;
     if (usePlayer.getState().status === 'error' && status !== 'playing') return;
     usePlayer.setState({ status });
+    if (status === 'playing' && automixDeferred) syncAutomix();
   };
   element.addEventListener('playing', () => set('playing'));
   element.addEventListener('pause', () => {
@@ -1669,6 +2069,7 @@ function bindElement(deck: Deck, n: number) {
   element.addEventListener('waiting', () => set('buffering'));
   element.addEventListener('ended', () => {
     if (!inFront() || holding) return;
+    restoredTrackActive = false;
     endedListeners.forEach((listener) => listener());
     // The sleep timer's "After this song": the next one is loaded, paused.
     if (stopAfterTrack) {
@@ -1771,12 +2172,14 @@ export const partyPlayer = {
   /** Puts the party's running order on the player at [index], at [startSec]; starts it only when [play]. */
   load(tracks: Track[], tiers: ('user' | 'autoplay')[], index: number, startSec: number, play: boolean): Promise<void> {
     canonical = null;
-    usePlayer.setState({ queue: tracks.map((t, i) => asEntry(t, tiers[i] ?? 'user', PARTY_SOURCE)) });
+    radioRestore = null;
+    radioToken++;
+    usePlayer.setState({ queue: tracks.map((t, i) => asEntry(t, tiers[i] ?? 'user', PARTY_SOURCE)), radioActive: false });
     return startAt(index, { startSec, autoplay: play });
   },
   play(): void {
     const audio = getAudio();
-    if (audio?.paused) void audio.play().catch((e: unknown) => trackLog.w(`party play() refused: ${String(e)}`));
+    if (audio?.paused) void playDeckAudio(audio).catch((e: unknown) => trackLog.w(`party play() refused: ${String(e)}`));
   },
   pause(): void {
     const audio = getAudio();
@@ -1800,6 +2203,66 @@ export const partyPlayer = {
   },
 };
 
+// ---- TamsChord Connect's door: a phone handing its music to this computer ----------------
+
+export const connectPlayer = {
+  /** Plays [tracks] from [index] at [startSec]; starts it only when [play]. */
+  load(tracks: Track[], index: number, startSec: number, play: boolean, source: QueueSource): Promise<void> {
+    canonical = null;
+    usePlayer.setState({ queue: tracks.map((t) => asEntry(t, 'context', source)) });
+    return startAt(index, { startSec, autoplay: play });
+  },
+  /** Replaces everything after the playing track, as the phone's queue now has it. */
+  setUpcoming(tracks: Track[], source: QueueSource): void {
+    const { queue, index } = usePlayer.getState();
+    if (index < 0) return;
+    usePlayer.setState({ queue: [...queue.slice(0, index + 1), ...tracks.map((t) => asEntry(t, 'context', source))] });
+  },
+  /**
+   * Shows a phone's playback on this player without loading any of it: the
+   * pill, the full player, Up Next and the lyrics all read the store, and
+   * the controls go to the phone through [RemoteHooks]. Settings are not saved.
+   */
+  mirror(view: {
+    queue: Track[];
+    index: number;
+    nowPlaying: NowPlaying | null;
+    status: PlayerStatus;
+    volume: number;
+    repeat: RepeatMode;
+    shuffle: boolean;
+    source: QueueSource;
+  }): void {
+    const before = usePlayer.getState();
+    const sameQueue =
+      before.queue.length === view.queue.length && before.queue.every((e, i) => e.track.videoId === view.queue[i]?.videoId);
+    usePlayer.setState({
+      queue: sameQueue ? before.queue : view.queue.map((t) => asEntry(t, 'context', view.source)),
+      index: view.index,
+      nowPlaying: before.nowPlaying?.videoId === view.nowPlaying?.videoId && view.nowPlaying && before.nowPlaying
+        ? { ...before.nowPlaying, ...view.nowPlaying }
+        : view.nowPlaying,
+      status: view.status,
+      error: null,
+      volume: view.volume,
+      muted: false,
+      repeat: view.repeat,
+      shuffle: view.shuffle,
+    });
+  },
+  /** Puts this computer's own settings back after mirroring a phone. */
+  restoreSettings(settings: Pick<Settings, 'volume' | 'muted' | 'repeat' | 'shuffle'>): void {
+    usePlayer.setState(settings);
+    applyVolumes();
+  },
+  play: partyPlayer.play,
+  pause: partyPlayer.pause,
+  seekTo: partyPlayer.seekTo,
+  startAt(index: number): Promise<void> {
+    return startAt(index);
+  },
+};
+
 /**
  * Restores the last played track in a paused state at [positionSec] so the user
  * can continue from where they left off. Does nothing if playback has already begun.
@@ -1817,11 +2280,17 @@ export function restoreLastPlayback({
 }): boolean {
   const state = usePlayer.getState();
   if (!replace && (state.nowPlaying !== null || state.queue.length > 0)) return false;
+  ++loadToken;
+  if ((prefetching || prefetchedVideoId) && decks) void decks[active]?.engine.stop().catch(() => {});
   prefetching = null;
   prefetchedVideoId = null;
+  cancelNextPrefetch(true);
   const duration = track.durationSec ?? 0;
   const clamped = duration > 0 ? Math.max(0, Math.min(positionSec, duration)) : Math.max(0, positionSec);
   restoredPositionSec = clamped;
+  radioRestore = null;
+  radioToken++;
+  restoredTrackActive = true;
   const nowPlaying = hintOf(track);
   usePlayer.setState((s) => ({
     queue: [asEntry(track, 'context', source ?? { title: 'Continue Listening', type: 'other' })],
@@ -1830,6 +2299,7 @@ export function restoreLastPlayback({
     status: 'paused',
     error: null,
     deck: s.deck + 1,
+    radioActive: false,
   }));
   updateMediaSession(nowPlaying);
   return true;
@@ -1841,7 +2311,7 @@ export function restoreLastPlayback({
  */
 export async function prefetchRestoredTrack(): Promise<void> {
   const { queue, index, nowPlaying, status } = usePlayer.getState();
-  if (!nowPlaying || index < 0 || status !== 'paused' || !extensionReady()) return;
+  if (!nowPlaying || index < 0 || status !== 'paused' || (!extensionReady() && !hasLocalDownload(nowPlaying.videoId))) return;
   let entry = queue[index];
   if (!entry || entry.track.videoId !== nowPlaying.videoId) return;
   if (prefetchedVideoId === entry.track.videoId || prefetching?.videoId === entry.track.videoId) return;
@@ -1852,7 +2322,7 @@ export async function prefetchRestoredTrack(): Promise<void> {
   const startSec = restoredPositionSec ?? 0;
 
   try {
-    if (musicOnlyActive()) {
+    if (musicOnlyActive() && !hasLocalDownload(entry.track.videoId) && !isDeviceTrack(entry.track.videoId)) {
       await convertMusicOnly(index);
       if (token !== loadToken) return;
       const converted = usePlayer.getState().queue[index];
@@ -1876,10 +2346,20 @@ export async function prefetchRestoredTrack(): Promise<void> {
     all[1 - active]!.engine.stop().catch(() => {});
     deck.gain = 1;
     applyVolumes();
-    const track = await deck.engine.load(entry.track.videoId, { startSec, autoplay: false });
+    const track = await deck.engine.load(entry.track.videoId, {
+      startSec,
+      autoplay: false,
+      meta: metaOf(entry.track),
+      inParty: inParty(),
+      prefetch: true,
+    });
     if (token !== loadToken) return;
 
-    if (job.seekToSec !== null) deck.audio.currentTime = job.seekToSec;
+    if (job.seekToSec !== null) {
+      deck.audio.currentTime = job.seekToSec;
+    } else if (startSec > 0 && Math.abs(deck.audio.currentTime - startSec) > 1) {
+      deck.audio.currentTime = startSec;
+    }
     const shouldPlay = job.startPlay;
     prefetching = null;
     prefetchedVideoId = entry.track.videoId;
@@ -1889,7 +2369,8 @@ export async function prefetchRestoredTrack(): Promise<void> {
     try {
       applyTrack(track, entry.track);
       if (shouldPlay && !partyHooks?.shouldDeferPlay()) {
-        void deck.audio.play().catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`));
+        deck.engine.promotePrefetched();
+        void playDeckAudio(deck.audio).catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`));
       } else {
         usePlayer.setState((s) => ({ status: 'paused', deck: s.deck + 1 }));
       }
@@ -1899,7 +2380,7 @@ export async function prefetchRestoredTrack(): Promise<void> {
 
     afterTrackStarted();
     convertNextMusicOnly();
-    syncAutomix();
+    if (shouldPlay && !partyHooks?.shouldDeferPlay()) syncAutomix();
   } catch (error) {
     if (prefetching === job) prefetching = null;
     if (!(error instanceof Error && error.name === 'SupersededError')) {

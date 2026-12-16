@@ -755,6 +755,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val previous = likeStatusOf(videoId)
         if (previous == status) return
         LikeState.set(videoId, status)
+        com.tams.chord.connect.LanConnect.announceLike(videoId, status)
         viewModelScope.launch {
             YtMusicRepository.rate(videoId, status).fold(
                 onSuccess = {
@@ -769,6 +770,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 },
                 onFailure = {
                     LikeState.set(videoId, previous)
+                    com.tams.chord.connect.LanConnect.announceLike(videoId, previous)
                 },
             )
         }

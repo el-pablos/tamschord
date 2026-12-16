@@ -15,7 +15,7 @@ concurrency:
 jobs:
   android:
     name: Android
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-latest
     env:
       LISTEN_TOGETHER_SERVER: ${{ vars.VITE_PARTY_SERVER_URL || 'https://tamschord-party.213-163-194-64.sslip.io' }}
     steps:
@@ -31,17 +31,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Check if self-hosted
-        id: selfhosted
-        run: |
-          if test -d /opt/sdk; then
-            echo "skip-sdk=true" >> "$GITHUB_OUTPUT"
-            echo "ANDROID_HOME=/opt/sdk" >> "$GITHUB_ENV"
-            echo "ANDROID_SDK_ROOT=/opt/sdk" >> "$GITHUB_ENV"
-          fi
-
       - name: Install Android SDK and build tools
-        if: steps.selfhosted.outputs.skip-sdk != 'true'
         uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
         with:
           cmdline-tools-version: '11076708'
@@ -64,12 +54,9 @@ jobs:
         id: dev-tests
         env:
           LIVE_TESTS: '1'
+          GENIUS_API_TOKEN: ${{ secrets.GENIUS_API_TOKEN }}
         run: |
-          if test -d /opt/sdk; then
-            ./gradlew testDevDebugUnitTest --no-parallel --max-workers=1 --rerun-tasks --continue -Dorg.gradle.jvmargs="-Xmx2112m -XX:MaxMetaspaceSize=512m -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError"
-          else
-            ./gradlew testDevDebugUnitTest --no-parallel --max-workers=2 --rerun-tasks --continue
-          fi
+          ./gradlew testDevDebugUnitTest --no-parallel --max-workers=2 --rerun-tasks --continue
           python3 .github/scripts/verify_android_artifacts.py --dev-tests
 
       - name: Upload dev unit test results
@@ -81,11 +68,9 @@ jobs:
           if-no-files-found: error
 
       - name: Build the dev APK
-        if: steps.selfhosted.outputs.skip-sdk != 'true'
         run: ./gradlew assembleDevDebug
 
       - name: Upload the dev APK
-        if: steps.selfhosted.outputs.skip-sdk != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: tamschord-dev-debug

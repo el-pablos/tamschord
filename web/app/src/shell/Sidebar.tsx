@@ -1,5 +1,5 @@
 import { ArrowUpRight, ListMusic, Settings } from 'lucide-react';
-import type { MouseEvent } from 'react';
+import type { CSSProperties, MouseEvent } from 'react';
 import { MdOutlineExtension } from 'react-icons/md';
 import { useLocation, useNavigate } from 'react-router';
 import { PrefetchLink, PrefetchNavLink } from '@/components/PrefetchLink';
@@ -8,6 +8,7 @@ import {
   AlbumsIcon,
   AllPlaylistsIcon,
   ArtistsIcon,
+  DownloadsNavIcon,
   HomeIcon,
   MadeForYouIcon,
   NewIcon,
@@ -20,6 +21,7 @@ import { hrefFor } from '@/components/music/links';
 import { isQueueSourceCurrent } from '@/components/music/nowPlayingMatch';
 import { PlayingIndicator } from '@/components/music/PlayingIndicator';
 import { config } from '@/config';
+import { desktop } from '@/desktop';
 import { LIBRARY_SECTIONS, type LibrarySection } from '@/data/music/library';
 import { useLibraryPlaylists, useSignedIn } from '@/data/music/queries';
 import { useSpotifyPlaylists } from '@/data/spotify/queries';
@@ -55,11 +57,16 @@ const LIBRARY_ICONS: Record<Exclude<LibrarySection, 'playlists'>, NavItem['Icon'
   'made-for-you': MadeForYouIcon,
 };
 
-const LIBRARY: NavItem[] = (Object.keys(LIBRARY_ICONS) as (keyof typeof LIBRARY_ICONS)[]).map((section) => ({
-  to: `/library/${section}`,
-  label: LIBRARY_SECTIONS[section].title,
-  Icon: LIBRARY_ICONS[section],
-}));
+const LIBRARY: NavItem[] = [
+  ...(Object.keys(LIBRARY_ICONS) as (keyof typeof LIBRARY_ICONS)[]).map((section) => ({
+    to: `/library/${section}`,
+    label: LIBRARY_SECTIONS[section].title,
+    Icon: LIBRARY_ICONS[section],
+  })),
+  ...(desktop?.downloads?.list ? [{ to: '/downloads', label: 'Downloads', Icon: DownloadsNavIcon }] : []),
+];
+
+const DOWNLOADS_ONLY: NavItem[] = [{ to: '/downloads', label: 'Downloads', Icon: DownloadsNavIcon }];
 
 // A sidebar row; NavLink sets aria-current on the page's own row.
 const item =
@@ -209,6 +216,13 @@ function SpotifyNav({ onNavigate }: { onNavigate: () => void }) {
   );
 }
 
+/**
+ * macOS draws its own window buttons (the traffic lights) at the top-left of
+ * the window, at desktop/src/main.ts's trafficLightPosition; the sidebar
+ * keeps that strip clear, and draggable, so the logo sits below them.
+ */
+const MAC_TRAFFIC_LIGHTS = desktop?.platform === 'darwin';
+
 /** The left glass sidebar (report §1). */
 export function Sidebar() {
   const location = useLocation();
@@ -229,7 +243,10 @@ export function Sidebar() {
         data-open={drawerOpen}
         aria-label="Main"
       >
-        <div className="relative z-1 mt-1 flex h-15 items-center px-4.5">
+        {MAC_TRAFFIC_LIGHTS && (
+          <div className="relative z-1 h-10 flex-none" style={{ WebkitAppRegion: 'drag' } as CSSProperties} aria-hidden="true" />
+        )}
+        <div className={`relative z-1 flex items-center px-4.5 ${MAC_TRAFFIC_LIGHTS ? 'h-12' : 'mt-1 h-15'}`}>
           <PrefetchLink
             to="/home"
             state={{ restoreScroll: true }}
@@ -250,7 +267,14 @@ export function Sidebar() {
         </div>
         <div className="relative z-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-1 [mask-image:linear-gradient(180deg,transparent_0%,#000_10px,#000_calc(100%-12px),transparent_100%)] [scrollbar-width:none]">
           <NavList items={PRIMARY} onNavigate={close} />
-          {signedIn && <LibraryNav onNavigate={close} />}
+          {signedIn ? (
+            <LibraryNav onNavigate={close} />
+          ) : desktop?.downloads?.list && (
+            <>
+              <h2 className={sectionHeader}>Library</h2>
+              <NavList items={DOWNLOADS_ONLY} onNavigate={close} />
+            </>
+          )}
           {spotifySignedIn && <SpotifyNav onNavigate={close} />}
         </div>
         <div className="relative z-1 flex flex-col gap-2 px-3 pt-2.5 pb-4">

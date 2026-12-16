@@ -223,4 +223,6 @@
     <string name="mixes_yours">Mix của bạn</string>
     <string name="mixes_none">Chưa có mix nào. Hãy tiếp tục nghe và YouTube Music sẽ tạo mix cho bạn.</string>
     <string name="home_chip_empty">Hiện chưa có gì ở đây.</string>
+    <string name="connect_output_subtitle">TamsChord Desktop · Cùng mạng</string>
+    <string name="connect_output_playing_there">Đang phát %1$s trên thiết bị đó</string>
 </resources>

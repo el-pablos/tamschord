@@ -13,13 +13,14 @@ import { LYRIC_ORIGINS } from '../../extension/lib/lyricHosts';
 import { installRules } from '../../extension/lib/rules';
 import { installEngine, type RequestContext } from './dnr';
 import { releaseMemoryWhileHidden } from './memory';
-import { closeToTray, flushDesktopSettings, onSessionEnd, settingsNow, setUpTray } from './tray';
+import { attachTrayWindow, closeToTray, flushDesktopSettings, onSessionEnd, resolveTrayRpc, settingsNow, setUpTray, updateTrayPlayback } from './tray';
 import { setUpThumbar, type ThumbarController } from './thumbar';
 import { ensureAppFolders } from './appPaths';
-import { revealDownload, saveDownload } from './downloads';
+import { deleteDownload, downloadExists, findAnimatedArt, handleLocalAudioRequest, handleLocalThumbRequest, listDownloads, readDownloadCover, readLyrics, revealDownload, saveAnimatedArt, saveDownload, saveLyrics } from './downloads';
 import { configFlush, configGet, configSet } from './configStore';
 import { playbackFlush, playbackGet, playbackSaveNow, playbackSet } from './playbackStore';
 import { browserWindows, closeBrowserWindow, openBrowserWindow, openExternally, opensInApp } from './windows';
+import { serveConnect } from './connect/ipc';
 
 
 /**
@@ -38,6 +39,10 @@ const PAGE_ORIGIN = DEV ? DEV_ORIGIN : APP_ORIGIN;
 
 const RENDERER_DIR = join(__dirname, '..', 'renderer');
 
+const COVER_SCHEME = 'tamschord-cover';
+const LOCAL_SCHEME = 'tamschord-local';
+const THUMB_SCHEME = 'tamschord-thumb';
+
 protocol.registerSchemesAsPrivileged([
   {
     scheme: APP_SCHEME,
@@ -45,6 +50,18 @@ protocol.registerSchemesAsPrivileged([
   },
   // Addon audio, fetched without an Origin (addons.ts).
   mediaScheme,
+  {
+    scheme: COVER_SCHEME,
+    privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
+  },
+  {
+    scheme: LOCAL_SCHEME,
+    privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
+  },
+  {
+    scheme: THUMB_SCHEME,
+    privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
+  },
 ]);
 
 // Sites see Chrome; Google's sign-in windows keep Electron's own agent (windows.ts).
@@ -182,7 +199,7 @@ const dispatch = createDispatcher({
 
 /** Only the app's own page, at its own origin, talks to the bridge. */
 function fromPage(event: { sender: Electron.WebContents; senderFrame?: Electron.WebFrameMain | null }): boolean {
-  if (!mainWindow || event.sender !== mainWindow.webContents) return false;
+  if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== event.sender.mainFrame) return false;
   return originOf(event.senderFrame?.url) === PAGE_ORIGIN;
 }
 
@@ -234,6 +251,10 @@ function createMainWindow(): void {
     autoHideMenuBar: true,
     frame: false,
     titleBarStyle: 'hidden',
+    // macOS keeps its own window buttons with the title bar hidden; they sit
+    // at the top of the sidebar, above the TamsChord logo, which the sidebar
+    // leaves room for (app/src/shell/Sidebar.tsx, MAC_TRAFFIC_LIGHTS).
+    ...(process.platform === 'darwin' && { trafficLightPosition: { x: 18, y: 18 } }),
     icon: join(__dirname, '..', 'build', 'icon.png'),
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),
@@ -248,6 +269,7 @@ function createMainWindow(): void {
 
   mainWindow.once('ready-to-show', () => mainWindow?.show());
   thumbar?.attach(mainWindow);
+  attachTrayWindow(mainWindow);
 
   // Tell the page when the window enters or leaves OS full screen, so the
   // full-screen player can show or hide its own toggle accordingly.
@@ -316,19 +338,64 @@ async function serveDesktopSettings(): Promise<void> {
   );
 }
 
+/** Serves embedded cover art directly from downloaded audio files inside `TamsChord/songs`. */
+function serveDownloadedCovers(): void {
+  protocol.handle(COVER_SCHEME, async (request) => {
+    try {
+      const { host, pathname } = new URL(request.url);
+      const origin = request.headers.get('origin');
+      if (host !== 'track' || (origin && origin !== PAGE_ORIGIN)) return new Response(null, { status: 403 });
+      const rawName = decodeURIComponent(pathname.replace(/^\/+/, ''));
+      const cover = await readDownloadCover(rawName);
+      if (!cover || !['image/jpeg', 'image/png', 'image/webp'].includes(cover.mime)) return new Response(null, { status: 404 });
+      return new Response(new Uint8Array(cover.bytes), {
+        status: 200,
+        headers: {
+          'Content-Type': cover.mime,
+          'Access-Control-Allow-Origin': PAGE_ORIGIN,
+          'X-Content-Type-Options': 'nosniff',
+          'Cache-Control': 'private, no-cache',
+        },
+      });
+    } catch {
+      return new Response(null, { status: 404 });
+    }
+  });
+}
+
 app.whenReady().then(async () => {
   ensureAppFolders();
   serveRenderer();
   serveAddonMedia(PAGE_ORIGIN);
+  serveDownloadedCovers();
+  protocol.handle(LOCAL_SCHEME, (request) => handleLocalAudioRequest(request));
+  protocol.handle(THUMB_SCHEME, (request) => handleLocalThumbRequest(request));
   installHeaderRules();
   serveBridge();
   await serveDesktopSettings();
+  // TamsChord Connect: phones running TamsChord on this network (connect/manager.ts).
+  serveConnect(() => mainWindow, fromPage);
 
   // The app's own folder in the user's Music directory, and its JSON config.
   ipcMain.handle('tamschord-app:get-root', (event) => (fromPage(event) ? ensureAppFolders() : null));
   ipcMain.handle('tamschord-downloads:save', (event, name: unknown, extension: unknown, bytes: unknown) =>
     fromPage(event) ? saveDownload(name, extension, bytes) : null,
   );
+  ipcMain.handle('tamschord-downloads:save-lyrics', (event, name: unknown, extension: unknown, content: unknown) =>
+    fromPage(event) ? saveLyrics(name, extension, content) : null,
+  );
+  ipcMain.handle('tamschord-downloads:read-lyrics', (event, path: unknown) =>
+    fromPage(event) ? readLyrics(path) : null,
+  );
+  ipcMain.handle('tamschord-downloads:save-animated-art', (event, name: unknown, extension: unknown, bytes: unknown) =>
+    fromPage(event) ? saveAnimatedArt(name, extension, bytes) : null,
+  );
+  ipcMain.handle('tamschord-downloads:find-animated-art', (event, query: unknown) =>
+    fromPage(event) ? findAnimatedArt(query) : null,
+  );
+  ipcMain.handle('tamschord-downloads:exists', (event, path: unknown) => (fromPage(event) ? downloadExists(path) : false));
+  ipcMain.handle('tamschord-downloads:list', (event) => (fromPage(event) ? listDownloads() : []));
+  ipcMain.handle('tamschord-downloads:remove', (event, path: unknown) => (fromPage(event) ? deleteDownload(path) : false));
   ipcMain.handle('tamschord-downloads:reveal', (event, path: unknown) => (fromPage(event) ? revealDownload(path) : false));
   ipcMain.handle('tamschord-config:get', (event) => (fromPage(event) ? configGet() : null));
   ipcMain.handle('tamschord-config:set', (event, patch: unknown) => {
@@ -348,6 +415,12 @@ app.whenReady().then(async () => {
   thumbar = setUpThumbar(() => mainWindow);
   ipcMain.on('tamschord-playback:thumbar', (event, state: unknown) => {
     if (fromPage(event)) thumbar?.update(state);
+  });
+  ipcMain.on('tamschord-playback:tray', (event, state: unknown) => {
+    if (fromPage(event)) updateTrayPlayback(state);
+  });
+  ipcMain.on('tamschord-playback:tray-rpc-result', (event, result: unknown) => {
+    if (fromPage(event)) resolveTrayRpc(result);
   });
 
   // Window full screen, backed by the OS (Windows API) rather than the page's

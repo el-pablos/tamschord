@@ -1,3 +1,5 @@
+import { isDeviceTrack } from '@/data/music/types';
+
 /**
  * The party server's wire format, one-for-one (PartyModels.kt). The server
  * speaks camelCase and `backend/README.md` is the contract: rename a field on
@@ -122,11 +124,16 @@ export const EMPTY_QUEUE: PartyQueue = { seq: 0, index: -1, items: [] };
 
 /** Fills what an older server leaves out, as kotlinx's defaults do. */
 export function playbackOf(raw: Partial<PartyPlayback> | null | undefined): PartyPlayback {
-  return { ...EMPTY_PLAYBACK, ...raw, track: raw?.track ? trackOf(raw.track) : null };
+  const track = raw?.track;
+  const valid = track && typeof track.videoId === 'string' && !isDeviceTrack(track.videoId);
+  return { ...EMPTY_PLAYBACK, ...raw, track: valid ? trackOf(track) : null };
 }
 
 export function queueOf(raw: Partial<PartyQueue> | null | undefined): PartyQueue {
-  return { ...EMPTY_QUEUE, ...raw, items: (raw?.items ?? []).map(trackOf) };
+  const all = Array.isArray(raw?.items) ? raw.items : [];
+  const items = all.filter((t) => typeof t?.videoId === 'string' && !isDeviceTrack(t.videoId));
+  const current = all[raw?.index ?? -1];
+  return { ...EMPTY_QUEUE, ...raw, items: items.map(trackOf), index: current ? items.indexOf(current) : -1 };
 }
 
 export function trackOf(raw: Partial<PartyTrack>): PartyTrack {
@@ -134,7 +141,7 @@ export function trackOf(raw: Partial<PartyTrack>): PartyTrack {
     videoId: raw.videoId ?? '',
     title: raw.title ?? '',
     artist: raw.artist ?? '',
-    thumbnailUrl: raw.thumbnailUrl ?? null,
+    thumbnailUrl: typeof raw.thumbnailUrl === 'string' && raw.thumbnailUrl.startsWith('https://') ? raw.thumbnailUrl : null,
     durationMs: raw.durationMs ?? null,
     fromAutoplay: raw.fromAutoplay ?? false,
   };

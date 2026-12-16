@@ -223,4 +223,6 @@
     <string name="mixes_yours">Twoje miksy</string>
     <string name="mixes_none">Nie ma jeszcze miksów. Słuchaj dalej, a YouTube Music przygotuje je dla Ciebie.</string>
     <string name="home_chip_empty">Na razie nic tu nie ma.</string>
+    <string name="connect_output_subtitle">TamsChord Desktop · Ta sama sieć</string>
+    <string name="connect_output_playing_there">Odtwarzanie %1$s na tamtym urządzeniu</string>
 </resources>

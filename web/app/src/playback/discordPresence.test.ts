@@ -63,4 +63,13 @@ describe('discord presence', () => {
     await vi.advanceTimersByTimeAsync(500);
     expect(calls).toHaveLength(2);
   });
+
+  it('does not publish imported file names to Discord', async () => {
+    vi.useFakeTimers();
+    calls.length = 0;
+    player.setState({ nowPlaying: { videoId: 'disk:private.mp3', title: 'local', artist: 'a' }, status: 'playing' });
+    stop = startPublisher();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(calls).toHaveLength(0);
+  });
 });

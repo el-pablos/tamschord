@@ -223,4 +223,6 @@
     <string name="mixes_yours">あなたのミックス</string>
     <string name="mixes_none">まだミックスはありません。聴き続けると、YouTube Music があなた向けのミックスを作成します。</string>
     <string name="home_chip_empty">今はここに何もありません。</string>
+    <string name="connect_output_subtitle">TamsChord Desktop · 同じネットワーク</string>
+    <string name="connect_output_playing_there">接続先で%1$sを再生中</string>
 </resources>

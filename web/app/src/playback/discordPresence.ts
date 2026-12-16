@@ -1,3 +1,4 @@
+import { isDeviceTrack } from '@/data/music/types';
 import { useEffect } from 'react';
 import type { DiscordNowPlaying } from '@tamschord/shared/bridge';
 import { getBridge } from '@/extension/bridge';
@@ -29,7 +30,7 @@ function nowPlaying(): DiscordNowPlaying | null {
     title: np.title,
     artist: np.artist,
     album: queue[index]?.track.album?.name ?? null,
-    artworkUrl: np.artworkUrl ? sizedArtwork(np.artworkUrl, ART_PX) : null,
+    artworkUrl: np.artworkUrl?.startsWith('https://') ? sizedArtwork(np.artworkUrl, ART_PX) : null,
     positionMs: Math.round((audio?.currentTime ?? 0) * 1000),
     durationMs: Math.round(durationSec * 1000),
     playbackRate: audio?.playbackRate || 1,
@@ -44,11 +45,11 @@ export function startPublisher(): () => void {
   let forced = false;
 
   const publish = () => {
-    const { status } = usePlayer.getState();
+    const { status, nowPlaying: current } = usePlayer.getState();
     const options = useDiscordOptions.getState().options;
     const bridge = getBridge();
     if (!bridge) return;
-    if (status === 'paused' || status === 'idle' || status === 'error') {
+    if ((current && isDeviceTrack(current.videoId)) || status === 'paused' || status === 'idle' || status === 'error') {
       if (sent === 'clear') return;
       sent = 'clear';
       void bridge.call('discord.presence', { track: null, options }).catch(() => (sent = null));

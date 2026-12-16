@@ -35,6 +35,12 @@ object Genius {
     // Identify the app; a refused request must not be retried with a different song query.
     private const val USER_AGENT = "TamsChord"
 
+    // When set, the official api.genius.com/search endpoint is used instead of
+    // the scraped genius.com/api/search/multi. The official API is not behind the
+    // same Cloudflare challenge, so CI runners can at least search. Lyrics text is
+    // still only available on the HTML page, which may be blocked from datacenter IPs.
+    private val apiToken: String? = System.getenv("GENIUS_API_TOKEN")?.takeIf { it.isNotBlank() }
+
     private val json by lazy { Json { ignoreUnknownKeys = true; isLenient = true } }
 
     private val httpClient by lazy {
@@ -124,8 +130,15 @@ object Genius {
     }
 
     private fun searchSongUrl(query: String, targetTitle: String, targetArtist: String): String? {
-        val url = "https://genius.com/api/search/multi?q=${URLEncoder.encode(query, "UTF-8")}"
-        val responseBody = httpGet(url) ?: return null
+        val encodedQuery = URLEncoder.encode(query, "UTF-8")
+        val responseBody = if (apiToken != null) {
+            // Official API: not behind the same Cloudflare challenge as the scraped endpoint.
+            val url = "https://api.genius.com/search?q=$encodedQuery"
+            try { httpGet(url) ?: return null } catch (_: IOException) { return null }
+        } else {
+            val url = "https://genius.com/api/search/multi?q=$encodedQuery"
+            try { httpGet(url) ?: return null } catch (_: IOException) { return null }
+        }
 
         return runCatching {
             val root = json.parseToJsonElement(responseBody).jsonObject
@@ -309,8 +322,15 @@ object Genius {
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", USER_AGENT)
-            .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,application/json,*/*;q=0.8")
-            .header("Accept-Language", "en-US,en;q=0.9")
+            .apply {
+                if (apiToken != null && url.startsWith("https://api.genius.com/")) {
+                    header("Authorization", "Bearer $apiToken")
+                    header("Accept", "application/json")
+                } else {
+                    header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,application/json,*/*;q=0.8")
+                    header("Accept-Language", "en-US,en;q=0.9")
+                }
+            }
             .build()
         return httpClient.newCall(request).execute().use { response ->
             when {
@@ -321,7 +341,9 @@ object Genius {
         }
     }
 
-    private fun fetchHtml(url: String): String? = httpGet(url)
+    private fun fetchHtml(url: String): String? = try { httpGet(url) } catch (_: IOException) { null }
+
+    // shortcut: Cloudflare's challenge page is HTML, not the song page we asked for.
 
     private val TITLE_SEPARATOR by lazy { Regex("""\s*[-–—:]\s*""") }
     private val DECORATIVE_CHARS by lazy { Regex("""[♪♫★☆【】《》「」~_]""") }

@@ -54,6 +54,9 @@ export interface Shelf {
   seeAll: BrowseLink | null;
 }
 
+/** File names and addon row IDs are device-local, never YouTube video IDs. */
+export const isDeviceTrack = (id: string) => id.startsWith('disk:') || id.startsWith('src:');
+
 /** A song in a track list (album, playlist, artist top songs). */
 export interface Track {
   videoId: string;

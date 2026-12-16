@@ -74,6 +74,10 @@ class TamsChordApplication : Application(), SingletonImageLoader.Factory, Config
         PlayerPlatform.install(AndroidPlayerHost(this))
         com.tams.chord.ui.screens.SpeedDialSetting.enabled = AppSettings.homeSpeedDial
         com.tams.chord.ui.AppUi.install(com.tams.chord.ui.AndroidAppUiHost)
+        // TamsChord Connect: the desktop app on the same network finds this
+        // phone while the process is up. Keys are read lazily off disk here;
+        // the server itself starts on IO.
+        com.tams.chord.connect.LanConnect.init(this)
         // The shared data layer (lyrics, the YouTube Music client) logs to
         // logcat on debug builds only, as the app's own DebugLog always has.
         if (BuildConfig.DEBUG) {
