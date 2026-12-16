@@ -153,6 +153,7 @@ import com.tams.chord.data.model.SearchFilter
 import com.tams.chord.data.model.SearchResult
 import com.tams.chord.data.model.ShelfItem
 import com.tams.chord.data.model.Song
+import com.tams.chord.data.model.usesDeviceLikes
 import com.tams.chord.data.model.isUnresolvedSpotify
 import com.tams.chord.data.model.openableArtists
 import com.tams.chord.data.model.UiState
@@ -1069,12 +1070,15 @@ private fun TamsChordApp(
     val likeStatusOf: (Song) -> LikeStatus = { song ->
         val uri = song.localUri
         when {
-            uri != null -> if (uri in offlineLiked) LikeStatus.LIKE else LikeStatus.INDIFFERENT
+            // Device files and downloaded non-YouTube sources use the offline liked list.
+            song.usesDeviceLikes(signedIn) ->
+                if (uri != null && uri in offlineLiked) LikeStatus.LIKE else LikeStatus.INDIFFERENT
             else -> likeStatuses[song.videoId] ?: LikeStatus.INDIFFERENT
         }
     }
     val toggleLikeOf: (Song) -> Unit = { song ->
-        if (song.localUri != null) OfflinePlaylists.toggleLike(song) else viewModel.toggleLike(song.videoId)
+        // YouTube downloads retain their account identity.
+        if (song.usesDeviceLikes(signedIn)) OfflinePlaylists.toggleLike(song) else viewModel.toggleLike(song.videoId)
     }
     // Which tracks are being held on YouTube's own upload, so the player's menu
     // offers the way back out of a revert rather than the revert again.
