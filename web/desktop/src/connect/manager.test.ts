@@ -6,7 +6,7 @@ import { safeStorage } from 'electron';
 import { writeFileSync } from 'node:fs';
 
 vi.mock('electron', () => ({
-  app: { getPath: () => '.', getVersion: () => '1.11.0' },
+  app: { getPath: () => '.', getVersion: () => '1.10.6' },
   powerMonitor: { on: vi.fn() },
   safeStorage: { isEncryptionAvailable: vi.fn(() => false), encryptString: vi.fn(), getSelectedStorageBackend: vi.fn(() => 'basic_text') },
 }));

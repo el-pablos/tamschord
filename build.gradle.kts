@@ -42,7 +42,7 @@ buildscript {
  * release tag's alone.
  */
 extra["tamschordVersionCode"] = 48
-extra["tamschordVersionName"] = "1.11.0"
+extra["tamschordVersionName"] = "1.10.6"
 
 /*
  * Bump this by hand before cutting each sideloaded test build ("beta2",

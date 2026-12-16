@@ -1,7 +1,7 @@
 {
   "name": "@tamschord/desktop",
   "private": true,
-  "version": "1.11.0",
+  "version": "1.10.6",
   "description": "TamsChord for Windows, macOS and Linux",
   "author": "Tamas",
   "homepage": "https://github.com/el-pablos/TamsChord",
