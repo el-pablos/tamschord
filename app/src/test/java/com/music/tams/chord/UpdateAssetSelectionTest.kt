@@ -2,7 +2,12 @@ package com.tams.chord
 
 import com.tams.chord.data.AppUpdateChecker
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -62,5 +67,53 @@ class UpdateAssetSelectionTest {
         // A dev build offered the release APK.
         assertEquals(false, AppUpdateChecker.isExpectedPackage("com.tams.chord", "com.dev.tamschord"))
         assertEquals(false, AppUpdateChecker.isExpectedPackage(null, "com.tams.chord"))
+    }
+
+    private fun releaseWith(vararg names: String, draft: Boolean = false, prerelease: Boolean = false) = buildJsonObject {
+        put("tag_name", "v1.12")
+        put("draft", draft)
+        put("prerelease", prerelease)
+        putJsonArray("assets") {
+            for (name in names) addJsonObject {
+                put("name", name)
+                put("browser_download_url", "https://x/$name")
+                put("state", "uploaded")
+            }
+        }
+    }
+
+    @Test
+    fun `TV skips newer phone-only releases and keeps the chosen release metadata`() {
+        val releases = JsonArray(listOf(releaseWith("TamsChord-v1.12.apk"), release))
+        val update = AppUpdateChecker.findTvUpdate(releases, listOf("arm64-v8a"), "TamsChordTV-")
+        assertEquals(release, update?.release)
+        assertEquals("1.9.1", update?.version)
+        assertEquals("TamsChordTV-v1.9.1.apk", update?.asset?.name)
+        assertEquals("d".repeat(64), update?.asset?.sha256)
+        assertEquals(90L, update?.asset?.size)
+    }
+
+    @Test
+    fun `TV compares APK versions numerically, not release tags or order`() {
+        val releases = JsonArray(listOf(
+            releaseWith("TamsChordTV-v1.9.apk"),
+            releaseWith("TamsChordTV-v1.10.1_universal.apk", "TamsChordTV-v1.10.1_arm64-v8a.apk"),
+        ))
+        val update = AppUpdateChecker.findTvUpdate(releases, listOf("arm64-v8a"), "TamsChordTV-")
+        assertEquals("1.10.1", update?.version)
+        assertEquals("TamsChordTV-v1.10.1_arm64-v8a.apk", update?.asset?.name)
+    }
+
+    @Test
+    fun `TV ignores drafts, prereleases, invalid versions and incompatible APKs`() {
+        val releases = JsonArray(listOf(
+            releaseWith("TamsChordTV-v2.0.apk", draft = true),
+            releaseWith("TamsChordTV-v1.99.apk", prerelease = true),
+            releaseWith("TamsChordTV-latest.apk"),
+            releaseWith("TamsChordTV-v2.bad.apk"),
+            releaseWith("TamsChordTV-v1.12_x86_64.apk"),
+            releaseWith("TamsChord-v1.12.apk"),
+        ))
+        assertNull(AppUpdateChecker.findTvUpdate(releases, listOf("arm64-v8a"), "TamsChordTV-"))
     }
 }
