@@ -101,6 +101,8 @@ export interface LoadOptions {
   youtubeOnly?: boolean;
   /** A music video, heard for its own audio: no addon stands in for it, then or later. */
   isVideo?: boolean;
+  /** True when preloading onto the spare deck while another track plays: defers mid-song upgrades until promoted. */
+  prefetch?: boolean;
 }
 
 /** One track's addon lookup, shared between the start of playback and its second look. */
@@ -168,6 +170,13 @@ export class YouTubeEngine {
   private onYouTube: { videoId: string; meta: TrackMeta; kbps: number | null } | null = null;
   /** A local downloaded audio file is attached directly to this.audio (Shaka detached). */
   private localPlaying = false;
+  /** Deferred second look for a track preloaded onto the back deck until it becomes active. */
+  private deferredSecondLook: {
+    videoId: string;
+    meta: TrackMeta;
+    kbps: number | null;
+    inFlight: Promise<ResolvedAddonStream | null> | null;
+  } | null = null;
   /** Stops the loaded track's addon lookup and second look; a new load, a stop, or a revert ends them. */
   private trackAbort: AbortController | null = null;
   private preferredCodecs: string[];
@@ -212,7 +221,8 @@ export class YouTubeEngine {
       // callback restarts streaming instead, which builds a fresh request.
       streaming: {
         bufferingGoal: 45,
-        rebufferingGoal: 0.01,
+        rebufferingGoal: 0.5,
+        stallSkip: 0,
         bufferBehind: 30,
         retryParameters: { maxAttempts: 1, baseDelay: 1000, backoffFactor: 1, fuzzFactor: 0.5, timeout: 30_000 },
         // A refusal is handled by moving to the next client (onShakaError);
@@ -245,7 +255,7 @@ export class YouTubeEngine {
    */
   async load(
     videoId: string,
-    { startSec = 0, autoplay = true, meta = null, inParty = false, youtubeOnly = false, isVideo = false }: LoadOptions = {},
+    { startSec = 0, autoplay = true, meta = null, inParty = false, youtubeOnly = false, isVideo = false, prefetch = false }: LoadOptions = {},
   ): Promise<LoadedTrack> {
     const generation = ++this.generation;
     this.loading = true;
@@ -361,7 +371,18 @@ export class YouTubeEngine {
           if (meta && config.desktop && !isVideo) {
             this.onYouTube = { videoId, meta, kbps: track.stream.bitrateKbps };
             // Started on less than an addon may have: the second look, with the lookup still running handed over.
-            if (lookup && !addonFailed) void this.secondLook(videoId, meta, track.stream.bitrateKbps, lookup.promise, false);
+            if (lookup && !addonFailed) {
+              if (prefetch) {
+                this.deferredSecondLook = {
+                  videoId,
+                  meta,
+                  kbps: track.stream.bitrateKbps,
+                  inFlight: lookup.promise,
+                };
+              } else {
+                void this.secondLook(videoId, meta, track.stream.bitrateKbps, lookup.promise, false);
+              }
+            }
           }
           return track;
         } catch (error) {
@@ -412,8 +433,18 @@ export class YouTubeEngine {
   private abandonTrack() {
     this.trackAbort?.abort();
     this.trackAbort = null;
+    this.deferredSecondLook = null;
     if (this.onYouTube) endUpgrade(this.onYouTube.videoId);
     this.onYouTube = null;
+  }
+
+  /** Starts any deferred mid-song addon upgrade check once a prefetched track starts playing in front. */
+  promotePrefetched(): void {
+    const pending = this.deferredSecondLook;
+    if (!pending) return;
+    this.deferredSecondLook = null;
+    if (this.onYouTube?.videoId !== pending.videoId) return;
+    void this.secondLook(pending.videoId, pending.meta, pending.kbps, pending.inFlight, false);
   }
 
   /** The addon's copy, played; null when it wouldn't play, so YouTube does (and no second look tries it again). */
@@ -654,6 +685,8 @@ export class YouTubeEngine {
     this.proxyMedia = true;
     this.onYouTube = null;
     this.addonPlaying = { key, meta, retried: this.addonPlaying?.key === key ? this.addonPlaying.retried : false };
+    // Keep preloaded/paused decks muted during MSE/Shaka attach & seek so buffer init cannot click on startup.
+    this.audio.muted = !autoplay;
 
     await timed(`${resolved.sourceName} load`, key, () =>
       player.load(proxied(resolved.url), startSec, mimeTypeFor(resolved.transport, resolved.format.codec)),
@@ -758,6 +791,8 @@ export class YouTubeEngine {
     this.direct = null;
     this.proxyMedia = false;
     this.addonPlaying = null;
+    // Keep preloaded/paused decks muted during MSE/Shaka attach & seek so buffer init cannot click on startup.
+    this.audio.muted = !autoplay;
 
     const direct = hasDirectAudio(info);
     const manifest = direct ? await this.directManifest(resolved) : await this.sabrManifest(player, resolved);

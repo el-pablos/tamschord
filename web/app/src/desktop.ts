@@ -17,9 +17,12 @@ export interface DesktopSettings {
 export interface SavedPlayback {
   accountId: string | null;
   track: Track;
+  aliasVideoIds?: string[];
+  recentVideoIds?: string[];
   positionSec: number;
   durationSec: number;
   source: QueueSource | null;
+  lastYtVideoId?: string | null;
   savedAt: number;
 }
 
