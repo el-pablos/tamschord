@@ -146,7 +146,7 @@ const FIRST_AUDIO_TIMEOUT_MS = 15_000;
  * YouTube playback in the browser (prompt §5.2): a player request through
  * YouTube.js, then audio only through Shaka, from the response's direct URLs
  * when it has them (VISIONOS does, and that's what plays; see
- * web/docs/youtube-playback.md) and over SABR through googlevideo otherwise.
+ * readme.md#pemutaran) and over SABR through googlevideo otherwise.
  *
  * One engine, one `<audio>` element. Loading a new track supersedes whatever
  * was loading before. A client that fails to stream is excluded for the track

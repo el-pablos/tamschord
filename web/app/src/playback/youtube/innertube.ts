@@ -104,7 +104,7 @@ const YOUTUBE_HOSTS = new Set(['music.youtube.com', 'www.youtube.com', 'youtube.
 const SAFELISTED = new Set(['accept', 'accept-language', 'content-language']);
 
 /**
- * youtubei answers CORS preflights with 400 (measured; web/fixtures/README.md),
+ * youtubei answers CORS preflights with 400 (measured; readme.md#pengujian),
  * so InnerTube calls must be "simple" requests: a text/plain body and no
  * custom headers. youtubei parses the JSON body regardless of the declared
  * type, and everything the dropped headers carried (client name and version,

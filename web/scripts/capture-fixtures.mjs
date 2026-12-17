@@ -136,7 +136,7 @@ async function innertube() {
   let visitorData;
 
   // A CORS "simple" request: text/plain and no custom headers, because youtubei
-  // answers the preflight with 400 (see web/docs/kira-notes.md). In the browser
+  // answers the preflight with 400 (see readme.md#antarmuka-web). In the browser
   // the extension's DNR rule rewrites Origin/Referer; here we send them.
   const post = (rel, endpoint, body, host = 'music.youtube.com') =>
     capture(rel, `https://${host}/youtubei/v1/${endpoint}?prettyPrint=false`, {
