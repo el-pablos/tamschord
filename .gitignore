@@ -59,7 +59,9 @@ cloudflare.txt
 # Local credentials and package registry logins
 *.token
 *-token.txt
+token.txt
 tokens.txt
+token.json
 api-keys.txt
 credentials.json
 secrets.json
