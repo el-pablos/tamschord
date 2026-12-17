@@ -21,7 +21,7 @@ extraResources:
     to: licenses/TamsChord-LICENSE
   - from: ../app/src/playback/automix
     to: licenses/AutoMix
-    filter: [LICENSE, NOTICE.md]
+    filter: [LICENSE, NOTICE]
 asar: true
 npmRebuild: false
 artifactName: ${productName}-${version}-${os}-${arch}.${ext}

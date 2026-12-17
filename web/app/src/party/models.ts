@@ -2,7 +2,7 @@ import { isDeviceTrack } from '@/data/music/types';
 
 /**
  * The party server's wire format, one-for-one (PartyModels.kt). The server
- * speaks camelCase and `backend/README.md` is the contract: rename a field on
+ * speaks camelCase and `readme.md#protokol-party` is the contract: rename a field on
  * both sides, never paper over it here.
  */
 

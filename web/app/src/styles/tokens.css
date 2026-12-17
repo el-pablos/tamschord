@@ -1,5 +1,5 @@
 /*
- * Design tokens, taken from the measurements in web/docs/apple-music-dom.md.
+ * Design tokens, taken from the measurements in readme.md#antarmuka-web.
  *
  * The names follow Apple's own token names, so a value can be checked against
  * the report by name. Light first, then dark under prefers-color-scheme.

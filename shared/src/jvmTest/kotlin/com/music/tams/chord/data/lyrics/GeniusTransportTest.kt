@@ -10,6 +10,29 @@ import kotlin.test.assertNull
 
 class GeniusTransportTest {
     @Test
+    fun `search reads direct hits and the web song section`() {
+        val url = "https://genius.com/Example-night-lyrics"
+        val hit = """{"type":"song","result":{"title":"Night","artist_names":"Example","url":"$url"}}"""
+        val official = """{"response":{"hits":[$hit]}}"""
+        val web = """{"response":{"sections":[{"type":"artist"},{"type":"song","hits":[$hit]}]}}"""
+        assertEquals(url, Genius.songUrlFromResponse(official, "Night", "Example"))
+        assertEquals(url, Genius.songUrlFromResponse(web, "Night", "Example"))
+        assertNull(Genius.songUrlFromResponse(official.replace("genius.com/", "genius.com.example.org/"), "Night", "Example"))
+        assertNull(Genius.songUrlFromResponse(official.replace("https://", "http://"), "Night", "Example"))
+        assertNull(Genius.songUrlFromResponse(official.replace("song", "artist"), "Night", "Example"))
+        assertNull(Genius.songUrlFromResponse("""{"response":{"hits":[]}}""", "Night", "Example"))
+    }
+
+    @Test
+    fun `a challenge page must not look like missing lyrics`() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setHeader("cf-mitigated", "challenge").setBody("<html></html>"))
+            assertFailsWith<IOException> { Genius.httpGet(server.url("/track").toString()) }
+            assertEquals(1, server.requestCount)
+        }
+    }
+
+    @Test
     fun `a refused request is not a missing song`() {
         MockWebServer().use { server ->
             for (status in listOf(403, 429)) {

@@ -27,7 +27,7 @@ The web player includes AutoMix by David Finnegan (AGPL-3.0). See licenses/AutoM
 Corresponding source and build scripts: ${source}
 `,
     'licenses/AutoMix/LICENSE': text('web/app/src/playback/automix/LICENSE'),
-    'licenses/AutoMix/NOTICE.md': text('web/app/src/playback/automix/NOTICE.md'),
+    'licenses/AutoMix/NOTICE.md': text('web/app/src/playback/automix/NOTICE'),
   };
   if (web) {
     assets['licenses/essentia.js-LICENSE'] = text('web/app/node_modules/essentia.js/LICENSE');

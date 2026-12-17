@@ -16,7 +16,7 @@
 @custom-variant hover (&:hover);
 
 @theme {
-  /* The design is measured in px (web/docs/apple-music-dom.md): p-4 is 16px at any root font size. */
+  /* The design is measured in px (readme.md#antarmuka-web): p-4 is 16px at any root font size. */
   --spacing: 4px;
 
   /* CSS's own keywords, as the design was written, not Tailwind's curves. */

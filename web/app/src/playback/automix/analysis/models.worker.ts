@@ -10,7 +10,7 @@
  * never shrinks while the worker lives.
  *
  * Adapted from the analysis worker of AutoMix (https://github.com/heydavidf/automix),
- * Copyright (C) 2026 David Finnegan, AGPL-3.0-only: see ../LICENSE and ../NOTICE.md.
+ * Copyright (C) 2026 David Finnegan, AGPL-3.0-only: see ../LICENSE and ../NOTICE.
  * The models: see models.ts for their origin and licence (AGPL-3.0, Orchard).
  */
 import { fitGrid, normalizeTempo } from './beatgrid';

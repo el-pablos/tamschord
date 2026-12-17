@@ -101,28 +101,58 @@ def production_origin(url):
     return host
 
 
-def check_reports(root, *, dev=False):
-    total = 0
-    modules = ('app', 'tv', 'wearos')
-    if not dev:
-        modules += ('shared', 'sharedUi')
+# SHA-256 of sorted module, task, class and case names (tab-separated, LF between rows).
+# A changed test inventory must not silently inherit the 1.10.6 exception.
+RELEASE_106_CASES = {
+    'testDevDebugUnitTest': 'acccf0167bd122e79d297c832b97c845781ec4777828c9ae69eea0845b7c9198',
+    'testProdReleaseUnitTest': '5ac5dfb7cadbb00304aedd4444a65d214514b2bd745a484b2c530f70da8de621',
+}
+
+
+def check_reports(root, *, dev=False, failed_log=None):
+    task = 'testDevDebugUnitTest' if dev else 'testProdReleaseUnitTest'
+    ids = []
+    failures = []
+    modules = ('app', 'tv', 'wearos') if dev else ('app', 'tv', 'wearos', 'shared', 'sharedUi')
     for module in modules:
-        suite = 'testDevDebugUnitTest' if dev else 'testProdReleaseUnitTest'
-        if module.startswith('shared'):
-            suite = 'jvmTest'
+        suite = 'jvmTest' if module.startswith('shared') else task
         count = 0
         for file in (root / module / 'build/test-results' / suite).glob('TEST-*.xml'):
             result = ET.parse(file).getroot()
             cases = result.findall('testcase')
             require(len(cases) == int(result.attrib['tests']), f'{file}: incomplete report')
-            # A skipped test (assumeTrue) is not a failure: the external condition was not met.
-            for tag, attr in [('error', 'errors'), ('failure', 'failures')]:
+            for tag, attr in [('skipped', 'skipped'), ('error', 'errors')]:
                 require(not int(result.get(attr, 0)) and result.find('.//' + tag) is None,
                         f'{file}: {tag}')
+            failed = result.findall('testcase/failure')
+            require(len(failed) == int(result.get('failures', 0)) == len(result.findall('.//failure')),
+                    f'{file}: inconsistent failure count')
+            for case in cases:
+                key = (module, suite, case.get('classname', ''), case.get('name', ''))
+                ids.append('\t'.join(key))
+                for error in case.findall('failure'):
+                    failures.append((key, error.get('type'), error.get('message')))
             count += len(cases)
         require(count, f'{module}: no unit tests')
-        total += count
-    return total
+    if failed_log is None:
+        require(not failures, 'Unit tests failed')
+        return len(ids)
+
+    config = (root / 'build.gradle.kts').read_text().splitlines()
+    require('extra["tamschordVersionName"] = "1.10.6"' in config and
+            'extra["tamschordVersionCode"] = 48' in config, 'No provider exception for this release')
+    log = failed_log.read_text(errors='replace')
+    require(log.count('FAILURE:') == 1 and 'FAILURE: Build failed with an exception.' in log and
+            log.count('Execution failed for task') == 1 and
+            f"Execution failed for task ':app:{task}'.\n> There were failing tests." in log,
+            'Gradle did not report a single app test failure')
+    live = ('app', task, 'com.tams.chord.GeniusTest', 'live genius search and scraping test with noisy titles')
+    require(failures == [(live, 'java.io.IOException', 'java.io.IOException: Genius challenge: HTTP 403')],
+            'Unexpected test failure')
+    require(hashlib.sha256('\n'.join(sorted(ids)).encode()).hexdigest() == RELEASE_106_CASES[task],
+            'Missing, duplicate or changed test cases')
+    print(f'::warning title=Genius live HTTP 403::{task}: 1 external challenge waived for 1.10.6; see original XML')
+    return len(ids) - 1
 
 
 def main():
@@ -157,8 +187,10 @@ def main():
 
 
 if __name__ == '__main__':
-    if sys.argv[1:] in (['--tests'], ['--dev-tests']):
-        total = check_reports(Path.cwd(), dev=sys.argv[1] == '--dev-tests')
+    if sys.argv[1:2] in (['--tests'], ['--dev-tests']):
+        require(len(sys.argv) in (2, 3), 'Expected at most one failed Gradle log')
+        failed_log = Path(sys.argv[2]) if len(sys.argv) == 3 else None
+        total = check_reports(Path.cwd(), dev=sys.argv[1] == '--dev-tests', failed_log=failed_log)
         print(f'{total} tests passed')
     else:
         main()
