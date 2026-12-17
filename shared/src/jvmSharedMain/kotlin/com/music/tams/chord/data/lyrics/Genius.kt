@@ -9,6 +9,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import org.jsoup.Jsoup
 import org.jsoup.nodes.TextNode
@@ -24,7 +25,7 @@ import java.util.concurrent.TimeUnit
  * (LRCLIB, Musixmatch, BetterLyrics, KuGou, etc.) have lyrics for a track.
  *
  * Genius does not offer timestamps, but carries an immense catalogue. The scraper:
- *  1. Searches Genius's open multi-search endpoint (no API key required).
+ *  1. Searches via the official API when configured, or the website otherwise.
  *  2. Matches the best candidate song and grabs its webpage URL.
  *  3. Fetches the page HTML and extracts lyrics from `data-lyrics-container` tags via Jsoup.
  *  4. Cleans out Genius metadata (headers, translation links, "You might also like", "Embed").
@@ -35,10 +36,6 @@ object Genius {
     // Identify the app; a refused request must not be retried with a different song query.
     private const val USER_AGENT = "TamsChord"
 
-    // When set, the official api.genius.com/search endpoint is used instead of
-    // the scraped genius.com/api/search/multi. The official API is not behind the
-    // same Cloudflare challenge, so CI runners can at least search. Lyrics text is
-    // still only available on the HTML page, which may be blocked from datacenter IPs.
     private val apiToken: String? = System.getenv("GENIUS_API_TOKEN")?.takeIf { it.isNotBlank() }
 
     private val json by lazy { Json { ignoreUnknownKeys = true; isLenient = true } }
@@ -114,7 +111,7 @@ object Genius {
             .mapNotNull { attempt -> searchSongUrl(attempt.query, attempt.title, attempt.artist) }
             .firstOrNull() ?: return null
 
-        val html = fetchHtml(songUrl)
+        val html = httpGet(songUrl)
         if (html.isNullOrBlank()) return null
 
         val lines = parseHtml(html)
@@ -131,30 +128,28 @@ object Genius {
 
     private fun searchSongUrl(query: String, targetTitle: String, targetArtist: String): String? {
         val encodedQuery = URLEncoder.encode(query, "UTF-8")
-        val responseBody = if (apiToken != null) {
-            // Official API: not behind the same Cloudflare challenge as the scraped endpoint.
-            val url = "https://api.genius.com/search?q=$encodedQuery"
-            try { httpGet(url) ?: return null } catch (_: IOException) { return null }
-        } else {
-            val url = "https://genius.com/api/search/multi?q=$encodedQuery"
-            try { httpGet(url) ?: return null } catch (_: IOException) { return null }
+        val url = if (apiToken != null) "https://api.genius.com/search?q=$encodedQuery"
+                  else "https://genius.com/api/search/multi?q=$encodedQuery"
+        val body = httpGet(url) ?: return null
+        return songUrlFromResponse(body, targetTitle, targetArtist)
+    }
+
+    internal fun songUrlFromResponse(body: String, title: String, artist: String): String? {
+        val response = json.parseToJsonElement(body).jsonObject["response"]?.jsonObject ?: return null
+        val hits = response["hits"]?.jsonArray ?: response["sections"]?.jsonArray
+            ?.firstOrNull { it.jsonObject["type"]?.jsonPrimitive?.contentOrNull == "song" }
+            ?.jsonObject?.get("hits")?.jsonArray ?: return null
+        val candidates = hits.mapNotNull { hit ->
+            val type = hit.jsonObject["type"]?.jsonPrimitive?.contentOrNull
+            if (type != null && type != "song") return@mapNotNull null
+            hit.jsonObject["result"] as? JsonObject
         }
-
-        return runCatching {
-            val root = json.parseToJsonElement(responseBody).jsonObject
-            val responseObj = root["response"]?.jsonObject ?: return null
-            val sections = responseObj["sections"]?.jsonArray ?: return null
-
-            val songSection = sections.firstOrNull {
-                (it as? JsonObject)?.get("type")?.jsonPrimitive?.contentOrNull == "song"
-            }?.jsonObject ?: return null
-
-            val hits = songSection["hits"]?.jsonArray ?: return null
-            val candidates = hits.mapNotNull { (it as? JsonObject)?.get("result")?.jsonObject }
-
-            val best = bestMatch(candidates, targetTitle, targetArtist)
-            best?.get("url")?.jsonPrimitive?.contentOrNull
-        }.getOrNull()
+        val url = bestMatch(candidates, title, artist)?.get("url")?.jsonPrimitive?.contentOrNull
+            ?.toHttpUrlOrNull() ?: return null
+        return url.toString().takeIf {
+            url.isHttps && url.host == "genius.com" && url.port == 443 &&
+                url.username.isEmpty() && url.password.isEmpty()
+        }
     }
 
     private fun bestMatch(
@@ -171,8 +166,8 @@ object Genius {
             val artist = item["artist_names"]?.jsonPrimitive?.contentOrNull?.lowercase(Locale.ROOT) ?: ""
             var score = 0
 
-            val titleMatches = normTitle.isNotBlank() && (title == normTitle || title.contains(normTitle) || normTitle.contains(title))
-            val artistMatches = normArtist.isNotBlank() && (artist == normArtist || artist.contains(normArtist) || normArtist.contains(artist))
+            val titleMatches = title.isNotBlank() && normTitle.isNotBlank() && (title == normTitle || title.contains(normTitle) || normTitle.contains(title))
+            val artistMatches = artist.isNotBlank() && normArtist.isNotBlank() && (artist == normArtist || artist.contains(normArtist) || normArtist.contains(artist))
 
             if (!titleMatches && !artistMatches) return@mapNotNull null
 
@@ -334,16 +329,13 @@ object Genius {
             .build()
         return httpClient.newCall(request).execute().use { response ->
             when {
-                response.isSuccessful -> response.body?.string()
+                response.header("cf-mitigated") == "challenge" -> throw IOException("Genius challenge: HTTP ${response.code}")
+                response.isSuccessful -> response.body.string()
                 response.code == 404 -> null
                 else -> throw IOException("Genius HTTP ${response.code}")
             }
         }
     }
-
-    private fun fetchHtml(url: String): String? = try { httpGet(url) } catch (_: IOException) { null }
-
-    // shortcut: Cloudflare's challenge page is HTML, not the song page we asked for.
 
     private val TITLE_SEPARATOR by lazy { Regex("""\s*[-–—:]\s*""") }
     private val DECORATIVE_CHARS by lazy { Regex("""[♪♫★☆【】《》「」~_]""") }
