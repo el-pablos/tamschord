@@ -115,8 +115,7 @@ def check_reports(root, *, dev=False):
             result = ET.parse(file).getroot()
             cases = result.findall('testcase')
             require(len(cases) == int(result.attrib['tests']), f'{file}: incomplete report')
-            # A skipped test (assumeTrue) is not a failure: the external condition was not met.
-            for tag, attr in [('error', 'errors'), ('failure', 'failures')]:
+            for tag, attr in [('skipped', 'skipped'), ('error', 'errors'), ('failure', 'failures')]:
                 require(not int(result.get(attr, 0)) and result.find('.//' + tag) is None,
                         f'{file}: {tag}')
             count += len(cases)

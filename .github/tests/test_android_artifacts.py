@@ -36,7 +36,7 @@ class AndroidGates(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(SystemExit):
                 origin(bad)
 
-    def test_dev_debug_rejects_missing_and_failed_reports(self):
+    def test_dev_debug_rejects_missing_and_skipped_reports(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             check = checks['check_reports']
@@ -48,8 +48,8 @@ class AndroidGates(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 check(root)
             xml.write_text('<testsuite tests="1"><testcase><skipped/></testcase></testsuite>')
-            # Skipped tests (assumeTrue) are acceptable — external conditions may not be met in CI
-            self.assertEqual(check(root, dev=True), 3)
+            with self.assertRaises(SystemExit):
+                check(root, dev=True)
             xml.unlink()
             with self.assertRaises(SystemExit):
                 check(root, dev=True)
@@ -66,13 +66,10 @@ class AndroidGates(unittest.TestCase):
                 xml.parent.mkdir(parents=True)
                 xml.write_text('<testsuite tests="1"><testcase/></testsuite>')
             self.assertEqual(check(root), 5)
-            for item in ('failure', 'error'):
+            for item in ('skipped', 'failure', 'error'):
                 xml.write_text(f'<testsuite tests="1"><testcase><{item}/></testcase></testsuite>')
                 with self.assertRaises(SystemExit):
                     check(root)
-            # Skipped tests (assumeTrue) are acceptable — external conditions may not be met in CI
-            xml.write_text('<testsuite tests="1"><testcase><skipped/></testcase></testsuite>')
-            self.assertEqual(check(root), 5)
             xml.write_text('<testsuite tests="2"><testcase/></testsuite>')
             with self.assertRaises(SystemExit):
                 check(root)
