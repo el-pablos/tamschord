@@ -54,6 +54,62 @@ class AndroidGates(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 check(root, dev=True)
 
+    def test_only_live_genius_challenge_can_be_nonblocking(self):
+        from unittest.mock import patch
+        import hashlib
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            cfg = root / 'build.gradle.kts'
+            version = 'extra["tamschordVersionName"] = "1.10.6"\nextra["tamschordVersionCode"] = 48\n'
+            cfg.write_text(version)
+            log = root / 'gradle.log'
+            suite = 'testDevDebugUnitTest'
+            failure = ('FAILURE: Build failed with an exception.\n'
+                       "Execution failed for task ':app:testDevDebugUnitTest'.\n"
+                       '> There were failing tests. See the report at: file:///test/index.html\n')
+            log.write_text(failure)
+            ids = []
+            for module in ('tv', 'wearos', 'app'):
+                cls = 'com.tams.chord.GeniusTest' if module == 'app' else 'Probe'
+                name = 'live genius search and scraping test with noisy titles' if module == 'app' else 'probe'
+                ids.append('\t'.join((module, suite, cls, name)))
+                xml = root / module / 'build/test-results' / suite / f'TEST-{cls}.xml'
+                xml.parent.mkdir(parents=True)
+                case = f'<testcase classname="{cls}" name="{name}">'
+                xml.write_text(f'<testsuite tests="1">{case}</testcase></testsuite>')
+            ok = xml.read_text()
+            bad = ok.replace('tests="1"', 'tests="1" failures="1"').replace(
+                '</testcase>', '<failure type="java.io.IOException" '
+                'message="java.io.IOException: Genius challenge: HTTP 403"/></testcase>')
+            xml.write_text(bad)
+            check = checks['check_reports']
+            with self.assertRaises(SystemExit):
+                check(root, dev=True)
+            with self.assertRaises(SystemExit):
+                check(root, dev=True, failed_log=log)  # partial inventory
+            digest = hashlib.sha256('\n'.join(sorted(ids)).encode()).hexdigest()
+            with patch.dict(checks['RELEASE_106_CASES'], {suite: digest}), patch('builtins.print') as warning:
+                self.assertEqual(check(root, dev=True, failed_log=log), 2)
+                self.assertIn('::warning', warning.call_args.args[0])
+                self.assertEqual(xml.read_text(), bad)
+                for broken in (ok, bad.replace('403', '429'), bad.replace('IOException', 'AssertionError'),
+                               bad.replace('noisy', 'wrong'), bad.replace('GeniusTest', 'OtherTest'),
+                               bad.replace('</testcase>', '<skipped/></testcase>'),
+                               bad.replace('</testcase>', '<error/></testcase>'),
+                               bad.replace('failures="1"', 'failures="2"')):
+                    xml.write_text(broken)
+                    with self.subTest(broken=broken), self.assertRaises(SystemExit):
+                        check(root, dev=True, failed_log=log)
+                xml.write_text(bad)
+                cfg.write_text(version.replace('1.10.6', '1.10.7'))
+                with self.assertRaises(SystemExit):
+                    check(root, dev=True, failed_log=log)
+                cfg.write_text(version)
+                log.write_text(failure + "Execution failed for task ':tv:compile'.\n")
+                with self.assertRaises(SystemExit):
+                    check(root, dev=True, failed_log=log)
+
     def test_suite_is_present_and_complete(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

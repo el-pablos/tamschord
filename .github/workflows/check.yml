@@ -52,13 +52,7 @@ jobs:
         id: dev-tests
         env:
           LIVE_TESTS: '1'
-        run: |
-          if [[ $RUNNER_ENVIRONMENT == self-hosted ]]; then
-            bash .github/scripts/test_android.sh dev
-          else
-            ./gradlew testDevDebugUnitTest --no-parallel --max-workers=2 --rerun-tasks --continue
-          fi
-          python3 .github/scripts/verify_android_artifacts.py --dev-tests
+        run: bash .github/scripts/test_android.sh dev
 
       - name: Upload dev unit test results
         if: ${{ !cancelled() && (steps.dev-tests.outcome == 'success' || steps.dev-tests.outcome == 'failure') }}
