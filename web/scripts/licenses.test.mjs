@@ -11,7 +11,7 @@ function source(t) {
   const parent = mkdtempSync(join(tmpdir(), 'source-sha-'));
   t.after(() => rmSync(parent, { recursive: true, force: true }));
   const root = join(parent, 'source');
-  for (const path of ['web/scripts/licenses.ts', 'LICENSE', 'web/app/src/playback/automix/LICENSE', 'web/app/src/playback/automix/NOTICE.md']) {
+  for (const path of ['web/scripts/licenses.ts', 'LICENSE', 'web/app/src/playback/automix/LICENSE', 'web/app/src/playback/automix/NOTICE']) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     copyFileSync(new URL(`../../${path}`, import.meta.url), join(root, path));
   }

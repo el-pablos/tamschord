@@ -16,9 +16,8 @@ const source = `https://github.com/el-pablos/TamsChord/tree/${commit}`;
 
 function check(readAsset) {
   assert.deepEqual(readAsset('LICENSE'), read('LICENSE'));
-  for (const name of ['LICENSE', 'NOTICE.md']) {
-    assert.deepEqual(readAsset(`licenses/AutoMix/${name}`), read(`web/app/src/playback/automix/${name}`));
-  }
+  assert.deepEqual(readAsset('licenses/AutoMix/LICENSE'), read('web/app/src/playback/automix/LICENSE'));
+  assert.deepEqual(readAsset('licenses/AutoMix/NOTICE.md'), read('web/app/src/playback/automix/NOTICE'));
   const notice = readAsset('NOTICE.md').toString();
   assert.ok(notice.includes('Kushagra Singh') && notice.includes('Tamas') && notice.includes(source));
   const page = readAsset('licenses.html').toString();
