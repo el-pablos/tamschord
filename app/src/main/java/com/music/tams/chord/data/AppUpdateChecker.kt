@@ -159,17 +159,22 @@ object AppUpdateChecker {
         supportedAbis: List<String>,
         prefix: String,
     ): Candidate? {
-        var best: Candidate? = null
-        for (release in releases.filterIsInstance<JsonObject>()) {
-            if (release["draft"]?.jsonPrimitive?.contentOrNull == "true") continue
-            if (release["prerelease"]?.jsonPrimitive?.contentOrNull == "true") continue
-            val asset = selectUpdateApk(release, supportedAbis, prefix) ?: continue
+        return newest(releases.filterIsInstance<JsonObject>().mapNotNull { release ->
+            if (release["draft"]?.jsonPrimitive?.contentOrNull == "true") return@mapNotNull null
+            if (release["prerelease"]?.jsonPrimitive?.contentOrNull == "true") return@mapNotNull null
+            val asset = selectUpdateApk(release, supportedAbis, prefix) ?: return@mapNotNull null
             val version = asset.name.drop(prefix.length).dropLast(".apk".length)
                 .substringBefore('_').removePrefix("v")
-            if (!versionPattern.matches(version)) continue
-            if (best == null || isNewer(version, best.version)) {
-                best = Candidate(release, version, asset)
-            }
+            if (!versionPattern.matches(version)) return@mapNotNull null
+            Candidate(release, version, asset)
+        })
+    }
+
+    internal fun newest(candidates: List<Candidate?>): Candidate? {
+        var best: Candidate? = null
+        for (candidate in candidates) {
+            if (candidate == null) continue
+            if (best == null || isNewer(candidate.version, best.version)) best = candidate
         }
         return best
     }
