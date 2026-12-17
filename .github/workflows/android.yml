@@ -11,17 +11,24 @@ permissions:
 jobs:
   test:
     name: Production unit tests
-    runs-on: ubuntu-latest
+    # Only an explicitly approved commit can request a one-job test runner.
+    runs-on: >-
+      ${{ github.actor == github.repository_owner &&
+          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+          vars.TAMSCHORD_TEST_SHA == (github.event.pull_request.head.sha || github.sha) &&
+          format('tamschord-unit-{0}-{1}', github.run_id, github.run_attempt) || 'ubuntu-latest' }}
+    timeout-minutes: 45
     env:
       LISTEN_TOGETHER_SERVER: ${{ vars.VITE_PARTY_SERVER_URL || 'https://tamschord-party.213-163-194-64.sslip.io' }}
 
     steps:
     - name: Checkout Repository
-      uses: actions/checkout@v4
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       with:
         persist-credentials: false
 
     - name: Set up JDK 17
+      if: runner.environment == 'github-hosted'
       uses: actions/setup-java@v4
       with:
         java-version: '17'
@@ -29,8 +36,10 @@ jobs:
         cache: gradle
 
     - uses: gradle/actions/setup-gradle@v4
+      if: runner.environment == 'github-hosted'
 
     - name: Install Android SDK and build tools
+      if: runner.environment == 'github-hosted'
       uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
       with:
         cmdline-tools-version: '11076708'
@@ -44,12 +53,16 @@ jobs:
       env:
         LIVE_TESTS: '1'
       run: |
-        ./gradlew testProdReleaseUnitTest :shared:jvmTest :sharedUi:jvmTest --no-parallel --max-workers=2 --continue --rerun-tasks
+        if [[ $RUNNER_ENVIRONMENT == self-hosted ]]; then
+          bash .github/scripts/test_android.sh prod
+        else
+          ./gradlew testProdReleaseUnitTest :shared:jvmTest :sharedUi:jvmTest --no-parallel --max-workers=2 --continue --rerun-tasks
+        fi
         python3 .github/scripts/verify_android_artifacts.py --tests
 
     - name: Upload unit test results
       if: ${{ !cancelled() && (steps.unit-tests.outcome == 'success' || steps.unit-tests.outcome == 'failure') }}
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
         name: prod-unit-test-results
         path: '**/build/test-results/**/TEST-*.xml'
